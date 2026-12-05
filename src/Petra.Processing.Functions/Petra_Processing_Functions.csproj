@@ -18,4 +18,10 @@
     <PackageReference Include="Microsoft.Azure.Functions.Worker.Sdk" Version="2.0.7" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Petra.Contracts\Petra.Contracts.csproj" />
+    <ProjectReference Include="..\Petra.Domain\Petra.Domain.csproj" />
+    <ProjectReference Include="..\Petra.Infrastructure\Petra.Infrastructure.csproj" />
+  </ItemGroup>
+
 </Project>
