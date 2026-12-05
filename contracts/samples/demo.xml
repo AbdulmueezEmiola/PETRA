@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PaymentFile xmlns="urn:petra:payments:v1" fileId="F-0001" clientId="ACME">
+  <Payment>
+    <EndToEndId>INV-1001</EndToEndId>
+    <DebtorIban>GB82WEST12345698765432</DebtorIban>
+    <CreditorIban>DE89370400440532013000</CreditorIban>
+    <Amount currency="EUR">1250.00</Amount>
+    <ValueDate>2027-01-15</ValueDate>
+  </Payment>
+  <Payment>
+    <EndToEndId>INV-1002</EndToEndId>
+    <DebtorIban>GB82WEST12345698765432</DebtorIban>
+    <CreditorIban>DE00370400440532013000</CreditorIban>
+    <Amount currency="EUR">980.50</Amount>
+    <ValueDate>2027-01-15</ValueDate>
+  </Payment>
+  <Payment>
+    <EndToEndId>INV-1001</EndToEndId>
+    <DebtorIban>GB82WEST12345698765432</DebtorIban>
+    <CreditorIban>DE89370400440532013000</CreditorIban>
+    <Amount currency="EUR">1250.00</Amount>
+    <ValueDate>2027-01-15</ValueDate>
+  </Payment>
+</PaymentFile>

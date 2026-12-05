@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://petra.local/schemas/exception-raised.v1.json",
+  "title": "exception.raised",
+  "type": "object",
+  "required": [
+    "eventId",
+    "type",
+    "version",
+    "occurredAt",
+    "correlationId",
+    "paymentId",
+    "data"
+  ],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "exception.raised" },
+    "version": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "correlationId": { "type": "string", "format": "uuid" },
+    "paymentId": { "type": "string", "format": "uuid" },
+    "data": {
+      "type": "object",
+      "required": ["exceptionId", "ruleCode"],
+      "properties": {
+        "exceptionId": { "type": "string", "format": "uuid" },
+        "ruleCode": { "type": "string" }
+      }
+    }
+  }
+}

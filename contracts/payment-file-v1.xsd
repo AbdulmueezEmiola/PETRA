@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="urn:petra:payments:v1" xmlns="urn:petra:payments:v1" elementFormDefault="qualified">
+  <xs:element name="PaymentFile">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Payment" type="Payment" maxOccurs="1000"/>
+      </xs:sequence>
+      <xs:attribute name="fileId" type="Id" use="required"/>
+      <xs:attribute name="clientId" type="Id" use="required"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:complexType name="Payment">
+    <xs:sequence>
+      <xs:element name="EndToEndId" type="Id"/>
+      <xs:element name="DebtorIban" type="Iban"/>
+      <xs:element name="CreditorIban" type="Iban"/>
+      <xs:element name="Amount" type="Amount"/>
+      <xs:element name="ValueDate" type="xs:date"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:simpleType name="Id"><xs:restriction base="xs:string"><xs:minLength value="1"/><xs:maxLength value="35"/></xs:restriction></xs:simpleType>
+  <xs:simpleType name="Iban"><xs:restriction base="xs:string"><xs:pattern value="[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}"/></xs:restriction></xs:simpleType>
+  <xs:complexType name="Amount">
+    <xs:simpleContent><xs:extension base="Money"><xs:attribute name="currency" type="Ccy" use="required"/></xs:extension></xs:simpleContent>
+  </xs:complexType>
+  <xs:simpleType name="Money"><xs:restriction base="xs:decimal"><xs:minExclusive value="0"/><xs:fractionDigits value="2"/></xs:restriction></xs:simpleType>
+  <xs:simpleType name="Ccy"><xs:restriction base="xs:string"><xs:pattern value="[A-Z]{3}"/></xs:restriction></xs:simpleType>
+</xs:schema>

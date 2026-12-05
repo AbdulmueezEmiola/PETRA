@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Petra.Contracts/Petra.Contracts.csproj" />
+    <Project Path="src/Petra.Domain/Petra.Domain.csproj" />
+    <Project Path="src/Petra.Infrastructure/Petra.Infrastructure.csproj" />
+    <Project Path="src/Petra.Ingestion.Api/Petra.Ingestion.Api.csproj" />
+    <Project Path="src/Petra.Operations.Api/Petra.Operations.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/Petra.Processing.Functions/">
+    <Project Path="src/Petra.Processing.Functions/Petra_Processing_Functions.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Petra.UnitTests/Petra.UnitTests.csproj" />
+  </Folder>
+</Solution>
