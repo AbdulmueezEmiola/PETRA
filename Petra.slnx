@@ -10,6 +10,7 @@
     <Project Path="src/Petra.Processing.Functions/Petra_Processing_Functions.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Petra.IntegrationTests/Petra.IntegrationTests.csproj" />
     <Project Path="tests/Petra.UnitTests/Petra.UnitTests.csproj" />
   </Folder>
 </Solution>

@@ -1,3 +1,11 @@
+using Azure.Storage.Blobs;
+using Confluent.Kafka;
+using Microsoft.EntityFrameworkCore;
+using Petra.Infrastructure.Messaging;
+using Petra.Infrastructure.Persistence;
+using Petra.Infrastructure.Storage;
+using Petra.Ingestion.Api.Ingestion;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
@@ -5,6 +13,22 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddDbContext<PetraDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("Petra")));
+
+builder.Services.AddSingleton(_ =>
+{
+    var config = new ProducerConfig { BootstrapServers = "localhost:9092" };
+    return new ProducerBuilder<string, string>(config).Build();
+});
+builder.Services.AddSingleton<IKafkaProducer, KafkaProducer>();
+
+builder.Services.Configure<BlobStorageOptions>(
+    builder.Configuration.GetSection(BlobStorageOptions.SectionName));
+builder.Services.AddSingleton(_ => new BlobServiceClient("UseDevelopmentStorage=true"));
+builder.Services.AddSingleton<IFileStore, BlobFileStore>();
+
+builder.Services.AddSingleton<PaymentFileParser>();
 
 var app = builder.Build();
 
@@ -21,3 +45,5 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+public partial class Program;
