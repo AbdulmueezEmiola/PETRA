@@ -87,8 +87,25 @@ services:
       retries: 5
       start_period: 5s
 
+  cosmos:
+    image: mcr.microsoft.com/cosmosdb/linux/azure-cosmos-emulator:vnext-latest
+    container_name: petra-cosmos
+    ports:
+      - "8081:8081"
+      - "8080:8080"
+      - "1234:1234"
+    command: ["--protocol", "https"]
+    environment:
+      - AZURE_COSMOS_EMULATOR_PARTITION_COUNT=20
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 volumes:
   sqlserver-data:
   kafka-data:
   azurite-data:
   redis-data:
+  cosmos-data:

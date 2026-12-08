@@ -25,13 +25,11 @@
     <ProjectReference Include="..\..\src\Petra.Domain\Petra.Domain.csproj" />
     <ProjectReference Include="..\..\src\Petra.Contracts\Petra.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Petra.Ingestion.Api\Petra.Ingestion.Api.csproj" />    
+    <ProjectReference Include="..\..\src\Petra.Processing.Functions\Petra.Processing.Functions.csproj" />    
+    <ProjectReference Include="..\..\src\Petra.Processing.Functions\Petra_Processing_Functions.csproj" />    
   </ItemGroup>
   <ItemGroup>
-      <None Include="..\..\contracts\payment-file-v1.xsd"
-            Link="contracts\payment-file-v1.xsd"
-            CopyToOutputDirectory="PreserveNewest" />
-      <None Include="..\..\contracts\samples\demo.xml"
-            Link="contracts\samples\demo.xml"
-            CopyToOutputDirectory="PreserveNewest" />
+      <None Include="..\..\contracts\payment-file-v1.xsd" Link="contracts\payment-file-v1.xsd" CopyToOutputDirectory="PreserveNewest" />
+      <None Include="..\..\contracts\samples\demo.xml" Link="contracts\samples\demo.xml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -8,6 +8,10 @@ public sealed class PetraDbContext(DbContextOptions<PetraDbContext> options) : D
     public DbSet<PaymentFileEntity> PaymentFiles => Set<PaymentFileEntity>();
     public DbSet<PaymentEntity> Payments => Set<PaymentEntity>();
     public DbSet<OutboxEntity> Outbox => Set<OutboxEntity>();
+    public DbSet<InboxEntity> Inbox => Set<InboxEntity>();
+    public DbSet<LedgerEntryEntity> LedgerEntries => Set<LedgerEntryEntity>();
+    public DbSet<ExpectedPaymentEntity> ExpectedPayments => Set<ExpectedPaymentEntity>();
+    public DbSet<ExceptionEntity> Exceptions => Set<ExceptionEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

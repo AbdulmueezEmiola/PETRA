@@ -1,0 +1,120 @@
+using Petra.Domain.Exceptions;
+using Petra.Domain.Exceptions.Rules;
+using Petra.Domain.Payments;
+using Xunit;
+
+namespace Petra.UnitTests.Domain.Rules;
+
+public sealed class DuplicateRuleTests
+{
+    [Fact]
+    public void No_prior_payments_passes()
+    {
+        var payment = NewPayment("INV-1", 100m, "EUR", "DE89370400440532013000");
+        var context = ContextWith(prior: Array.Empty<Payment>());
+
+        var outcome = new DuplicateRule().Evaluate(payment, context);
+
+        Assert.Null(outcome);
+    }
+
+    [Fact]
+    public void Matching_prior_payment_fails_with_high_severity()
+    {
+        var prior = NewPayment("INV-1", 100m, "EUR", "DE89370400440532013000");
+        var candidate = NewPayment("INV-1", 100m, "EUR", "DE89370400440532013000");
+        var context = ContextWith(prior: new[] { prior });
+
+        var outcome = new DuplicateRule().Evaluate(candidate, context);
+
+        Assert.NotNull(outcome);
+        Assert.Equal(RuleCode.Duplicate, outcome!.RuleCode);
+        Assert.Equal(Severity.High, outcome.Severity);
+    }
+
+    [Fact]
+    public void Different_end_to_end_id_passes()
+    {
+        var prior = NewPayment("INV-1", 100m, "EUR", "DE89370400440532013000");
+        var candidate = NewPayment("INV-2", 100m, "EUR", "DE89370400440532013000");
+        var context = ContextWith(prior: new[] { prior });
+
+        Assert.Null(new DuplicateRule().Evaluate(candidate, context));
+    }
+
+    [Fact]
+    public void Different_amount_passes()
+    {
+        var prior = NewPayment("INV-1", 100m, "EUR", "DE89370400440532013000");
+        var candidate = NewPayment("INV-1", 101m, "EUR", "DE89370400440532013000");
+        var context = ContextWith(prior: new[] { prior });
+
+        Assert.Null(new DuplicateRule().Evaluate(candidate, context));
+    }
+
+    [Fact]
+    public void Different_creditor_passes()
+    {
+        var prior = NewPayment("INV-1", 100m, "EUR", "DE89370400440532013000");
+        var candidate = NewPayment("INV-1", 100m, "EUR", "DE44500105175407324931");
+        var context = ContextWith(prior: new[] { prior });
+
+        Assert.Null(new DuplicateRule().Evaluate(candidate, context));
+    }
+
+    [Fact]
+    public void Different_currency_passes()
+    {
+        var prior = NewPayment("INV-1", 100m, "EUR", "DE89370400440532013000");
+        var candidate = NewPayment("INV-1", 100m, "USD", "DE89370400440532013000");
+        var context = ContextWith(prior: new[] { prior });
+
+        Assert.Null(new DuplicateRule().Evaluate(candidate, context));
+    }
+
+    [Fact]
+    public void Rejected_prior_is_not_a_duplicate()
+    {
+        var prior = NewPayment("INV-1", 100m, "EUR", "DE89370400440532013000", PaymentStatus.Rejected);
+        var candidate = NewPayment("INV-1", 100m, "EUR", "DE89370400440532013000");
+        var context = ContextWith(prior: new[] { prior });
+
+        Assert.Null(new DuplicateRule().Evaluate(candidate, context));
+    }
+
+    [Fact]
+    public void Payment_does_not_duplicate_itself()
+    {
+        var payment = NewPayment("INV-1", 100m, "EUR", "DE89370400440532013000");
+        // Same PaymentId in prior — simulates the consumer including the current payment in PriorPayments
+        var context = ContextWith(prior: new[] { payment });
+
+        Assert.Null(new DuplicateRule().Evaluate(payment, context));
+    }
+
+    private static RuleContext ContextWith(IReadOnlyList<Payment> prior) => new()
+    {
+        Now = DateTimeOffset.UtcNow,
+        PriorPayments = prior,
+        AllowedCurrencies = new[] { "EUR" },
+        AmountLimit = decimal.MaxValue,
+        ExpectedPayments = Array.Empty<ExpectedPayment>(),
+    };
+
+    private static Payment NewPayment(
+        string endToEndId,
+        decimal amount,
+        string currency,
+        string creditorIban,
+        PaymentStatus status = PaymentStatus.Received) => new()
+    {
+        PaymentId = Guid.NewGuid(),
+        EndToEndId = endToEndId,
+        DebtorIban = "GB82WEST12345698765432",
+        CreditorIban = creditorIban,
+        Amount = amount,
+        Currency = currency,
+        ValueDate = new DateOnly(2027, 1, 15),
+        Status = status,
+    };
+}

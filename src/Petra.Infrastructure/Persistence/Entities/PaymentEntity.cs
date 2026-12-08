@@ -12,4 +12,5 @@ public sealed class PaymentEntity
     public string Currency { get; set; } = default!;
     public DateOnly ValueDate { get; set; }
     public string Status { get; set; } = default!;
+    public byte[] RowVersion { get; set; } = default!;
 }

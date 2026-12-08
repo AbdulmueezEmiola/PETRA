@@ -18,7 +18,8 @@ builder.Services.AddDbContext<PetraDbContext>(options =>
 
 builder.Services.AddSingleton(_ =>
 {
-    var config = new ProducerConfig { BootstrapServers = "localhost:9092" };
+
+    var config = new ProducerConfig { BootstrapServers = builder.Configuration["Kafka:BootstrapServers"] };
     return new ProducerBuilder<string, string>(config).Build();
 });
 builder.Services.AddSingleton<IKafkaProducer, KafkaProducer>();

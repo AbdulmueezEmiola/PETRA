@@ -18,6 +18,7 @@ public sealed class PaymentConfiguration : IEntityTypeConfiguration<PaymentEntit
         b.Property(x => x.Currency).HasMaxLength(3).IsRequired();
         b.Property(x => x.ValueDate).HasColumnType("date").IsRequired();
         b.Property(x => x.Status).HasMaxLength(32).IsRequired();
+        b.Property(x => x.RowVersion).IsRowVersion().IsConcurrencyToken();
         b.HasIndex(x => new { x.FileId, x.Seq }).IsUnique()
             .HasDatabaseName("UX_Payments_File_Seq");
         b.HasOne<PaymentFileEntity>().WithMany()
