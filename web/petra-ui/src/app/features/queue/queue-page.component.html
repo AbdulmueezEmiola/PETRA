@@ -1,0 +1,88 @@
+<section class="queue" aria-labelledby="queue-title">
+  <header class="queue__header">
+    <h1 id="queue-title">Exceptions</h1>
+    <div class="queue__filters">
+      <label>
+        Severity
+        <select
+          [value]="vm.severityFilter() ?? ''"
+          (change)="vm.setSeverity($any($event.target).value || null)"
+        >
+          <option value="">All</option>
+          <option value="High">High</option>
+          <option value="Medium">Medium</option>
+        </select>
+      </label>
+      <label>
+        Status
+        <select
+          [value]="vm.statusFilter() ?? ''"
+          (change)="vm.setStatus($any($event.target).value || null)"
+        >
+          <option value="">All</option>
+          <option value="Open">Open</option>
+          <option value="AwaitingApproval">Awaiting approval</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  @if (vm.isStale()) {
+    <p class="queue__stale" role="status">
+      Showing data from {{ vm.lastLoadedAt() | date: 'shortTime' }}.
+      <button type="button" (click)="vm.reload()">Refresh</button>
+    </p>
+  }
+
+  @if (vm.loading()) {
+    <div class="queue__loading" role="status" aria-live="polite">Loading exceptions…</div>
+  } @else if (vm.error()) {
+    <div class="queue__error" role="alert">
+      <p>{{ vm.error() }}</p>
+      <button type="button" (click)="vm.reload()">Retry</button>
+    </div>
+  } @else if (vm.isEmpty()) {
+    <p class="queue__empty">No exceptions match the current filters.</p>
+  } @else {
+    <table class="queue__table">
+      <thead>
+        <tr>
+          <th scope="col">Severity</th>
+          <th scope="col">Rule</th>
+          <th scope="col">End-to-end ID</th>
+          <th scope="col">Creditor IBAN</th>
+          <th scope="col">Raised</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of vm.items(); track item.exceptionId) {
+          <tr>
+            <td>
+              <span class="badge" [class.badge--high]="item.severity === 'High'">
+                {{ item.severity }}
+              </span>
+            </td>
+            <td>{{ item.ruleCode }}</td>
+            <td>{{ item.endToEndId }}</td>
+            <td>
+              <code>{{ item.creditorIbanMasked }}</code>
+            </td>
+            <td>
+              <a [routerLink]="['/exceptions', item.exceptionId]">
+                {{ item.raisedAt | date: 'short' }}
+              </a>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    <nav class="queue__pager" aria-label="Pagination">
+      <button type="button" (click)="vm.prevPage()" [disabled]="vm.page() === 0">Previous</button>
+      <span>Page {{ vm.page() + 1 }} of {{ vm.totalPages() }} ({{ vm.total() }} total)</span>
+      <button type="button" (click)="vm.nextPage()" [disabled]="vm.page() + 1 >= vm.totalPages()">
+        Next
+      </button>
+    </nav>
+  }
+</section>
