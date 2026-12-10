@@ -63,4 +63,11 @@ public sealed class RedisExceptionQueue(IConnectionMultiplexer redis) : IExcepti
         return results;
     }
 
+    public async Task<int> CountAsync(CancellationToken ct)
+    {
+        var db = redis.GetDatabase();
+        var count = await db.SortedSetLengthAsync(OpenKey);
+        return (int)count;
+    }
+
 }

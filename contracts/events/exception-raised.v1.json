@@ -21,10 +21,22 @@
     "paymentId": { "type": "string", "format": "uuid" },
     "data": {
       "type": "object",
-      "required": ["exceptionId", "ruleCode"],
+      "required": [
+        "exceptionId",
+        "ruleCode",
+        "severity",
+        "endToEndId",
+        "creditorIbanMasked"
+      ],
       "properties": {
         "exceptionId": { "type": "string", "format": "uuid" },
-        "ruleCode": { "type": "string" }
+        "ruleCode": { "type": "string" },
+        "severity": { "type": "string", "enum": ["High", "Medium"] },
+        "endToEndId": { "type": "string", "minLength": 1, "maxLength": 35 },
+        "creditorIbanMasked": {
+          "type": "string",
+          "pattern": "^[A-Z0-9*]{8,34}$"
+        }
       }
     }
   }

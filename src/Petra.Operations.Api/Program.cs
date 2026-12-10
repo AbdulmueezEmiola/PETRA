@@ -1,3 +1,12 @@
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.Azure.Cosmos;
+using Microsoft.EntityFrameworkCore;
+using Petra.Infrastructure.Persistence;
+using Petra.Infrastructure.Queue;
+using Petra.Operations.Api.Auth;
+using Petra.Operations.Api.Exceptions;
+using StackExchange.Redis;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
@@ -5,6 +14,39 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddAuthentication(DevAuthConstants.Scheme)
+        .AddScheme<AuthenticationSchemeOptions, DevAuthenticationHandler>(DevAuthConstants.Scheme, null);
+}
+builder.Services.AddAuthorization();
+
+builder.Services.AddDbContext<PetraDbContext>(o =>
+    o.UseSqlServer(builder.Configuration.GetConnectionString("Petra")));
+builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
+    ConnectionMultiplexer.Connect(builder.Configuration["Redis:ConnectionString"] ?? "localhost:6379"));
+
+builder.Services.AddSingleton<IExceptionQueue, RedisExceptionQueue>();
+builder.Services.AddSingleton(_ =>
+{
+    var endpoint = builder.Configuration["Cosmos:Endpoint"] ?? "";
+    var key = builder.Configuration["Cosmos:Key"]
+        ?? "";
+    var mode = Enum.Parse<ConnectionMode>(
+        builder.Configuration["Cosmos:ConnectionMode"] ?? "Gateway", ignoreCase: true);
+    return new CosmosClient(endpoint, key, new CosmosClientOptions { ConnectionMode = mode });
+});
+builder.Services.AddSingleton(sp =>
+{
+    var client = sp.GetRequiredService<CosmosClient>();
+    return client.GetContainer(
+        builder.Configuration["Cosmos:Database"] ?? "",
+        builder.Configuration["Cosmos:Container"] ?? "");
+});
+builder.Services.AddScoped<IExceptionDetailService, ExceptionDetailService>();
+builder.Services.AddScoped<IExceptionQueryService, ExceptionQueryService>();
+builder.Services.AddScoped<IExceptionTimelineService, ExceptionTimelineService>();
 
 var app = builder.Build();
 
@@ -21,3 +63,5 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+public partial class Program;

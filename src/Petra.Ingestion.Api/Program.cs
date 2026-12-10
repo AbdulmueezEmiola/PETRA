@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Petra.Infrastructure.Messaging;
 using Petra.Infrastructure.Persistence;
 using Petra.Infrastructure.Storage;
+using Petra.Ingestion.Api.Files;
 using Petra.Ingestion.Api.Ingestion;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -29,6 +30,7 @@ builder.Services.Configure<BlobStorageOptions>(
 builder.Services.AddSingleton(_ => new BlobServiceClient("UseDevelopmentStorage=true"));
 builder.Services.AddSingleton<IFileStore, BlobFileStore>();
 
+builder.Services.AddScoped<IFileStatusService, FileStatusService>();
 builder.Services.AddSingleton<PaymentFileParser>();
 
 var app = builder.Build();

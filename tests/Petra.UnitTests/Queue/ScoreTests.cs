@@ -29,8 +29,22 @@ public sealed class ScoreTests
     }
 
     private static OpenExceptionEntry Entry(string severity, string raisedAt) =>
-        new(Guid.NewGuid(), Guid.NewGuid(), "R", severity, DateTimeOffset.Parse(raisedAt));
+    new(
+        ExceptionId: Guid.NewGuid(),
+        PaymentId: Guid.NewGuid(),
+        RuleCode: "R",
+        Severity: severity,
+        EndToEndId: "INV-1",
+        CreditorIbanMasked: "DE89************3000",
+        RaisedAt: DateTimeOffset.Parse(raisedAt));
 
     private static OpenExceptionEntry Entry(string severity, DateTimeOffset t) =>
-        new(Guid.NewGuid(), Guid.NewGuid(), "R", severity, t);
+        new(
+            ExceptionId: Guid.NewGuid(),
+            PaymentId: Guid.NewGuid(),
+            RuleCode: "R",
+            Severity: severity,
+            EndToEndId: "INV-1",
+            CreditorIbanMasked: "DE89************3000",
+            RaisedAt: t);
 }

@@ -110,7 +110,11 @@ public sealed class PaymentReceivedHandler(
                     eventId: EventIdDeriver.Derive(exceptionId, EventTypes.ExceptionRaised),
                     paymentId: entity.PaymentId,
                     correlationId: envelope.CorrelationId,
-                    data: new ExceptionRaised(exceptionId, outcome.RuleCode));
+                    data: new ExceptionRaised(ExceptionId: exceptionId,
+                        RuleCode: outcome.RuleCode,
+                        Severity: outcome.Severity.ToString(),
+                        EndToEndId: entity.EndToEndId,
+                        CreditorIbanMasked: IbanMasker.Mask(entity.CreditorIban)));
             }
         }
 

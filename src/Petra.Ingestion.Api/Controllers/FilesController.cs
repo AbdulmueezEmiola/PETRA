@@ -3,10 +3,10 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Petra.Contracts.Events;
-using Petra.Infrastructure.Messaging;
 using Petra.Infrastructure.Persistence;
 using Petra.Infrastructure.Persistence.Entities;
 using Petra.Infrastructure.Storage;
+using Petra.Ingestion.Api.Files;
 using Petra.Ingestion.Api.Ingestion;
 
 namespace Petra.Ingestion.Api.Controllers;
@@ -113,6 +113,12 @@ public sealed class FilesController(
         return Accepted(new { fileId = internalFileId });
     }
 
+    [HttpGet("{id:guid}")]
+    public async Task<IActionResult> Get(Guid id, [FromServices] IFileStatusService service, CancellationToken ct)
+    {
+        var status = await service.GetAsync(id, ct);
+        return status is null ? NotFound() : Ok(status);
+    }
     private static bool IsUniqueViolation(DbUpdateException ex)
     {
         // SQL Server unique/primary-key violations: 2627 (PK/unique constraint), 2601 (unique index)

@@ -30,25 +30,41 @@ public sealed class ExceptionQueueProjectionHost(
             using var doc = JsonDocument.Parse(result.Message.Value);
             var root = doc.RootElement;
             var type = root.GetProperty("type").GetString();
-            var data = root.GetProperty("data");
 
             await using var scope = services.CreateAsyncScope();
             var projector = scope.ServiceProvider.GetRequiredService<ExceptionQueueProjector>();
 
             if (type == EventTypes.ExceptionRaised)
             {
+                var envelope = JsonSerializer.Deserialize<EventEnvelope<ExceptionRaised>>(result.Message.Value, Json);
+                if (envelope is null)
+                {
+                    logger.LogWarning("Null envelope on {Topic}:{Partition}:{Offset}",
+                        result.Topic, result.Partition, result.Offset);
+                    continue;
+                }
+
                 await projector.OnExceptionRaisedAsync(
-                    data.GetProperty("exceptionId").GetGuid(),
-                    root.GetProperty("paymentId").GetGuid(),
-                    data.GetProperty("ruleCode").GetString()!,
-                    data.GetProperty("severity").GetString()!,   // added in Sprint 3
-                    root.GetProperty("occurredAt").GetDateTimeOffset(),
+                    envelope.Data.ExceptionId,
+                    envelope.PaymentId,
+                    envelope.Data.RuleCode,
+                    envelope.Data.Severity,
+                    envelope.Data.EndToEndId,
+                    envelope.Data.CreditorIbanMasked,
+                    envelope.OccurredAt,
                     ct);
             }
             else if (type == EventTypes.ExceptionResolved)
             {
-                await projector.OnExceptionResolvedAsync(
-                    data.GetProperty("exceptionId").GetGuid(), ct);
+                var envelope = JsonSerializer.Deserialize<EventEnvelope<ExceptionResolved>>(result.Message.Value, Json);
+                if (envelope is null)
+                {
+                    logger.LogWarning("Null envelope on {Topic}:{Partition}:{Offset}",
+                        result.Topic, result.Partition, result.Offset);
+                    continue;
+                }
+
+                await projector.OnExceptionResolvedAsync(envelope.Data.ExceptionId, ct);
             }
 
             consumer.Commit(result);
