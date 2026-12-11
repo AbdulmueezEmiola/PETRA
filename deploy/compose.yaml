@@ -4,7 +4,7 @@ services:
     container_name: petra-sqlserver
     platform: linux/amd64
     ports:
-      - "1433:1433"
+      - "14330:1433"
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
