@@ -1,0 +1,16 @@
+<Project>
+
+  <!--
+    Microsoft.Azure.Functions.Worker.Sdk builds its generated WorkerExtensions.csproj
+    (under obj/.../WorkerExtensions/) with ImportDirectoryBuildProps=false forced as a
+    global property, specifically so that property is never read, regardless of what's
+    set there. Append our EnableSourceLink=false onto the same property the SDK already
+    uses to pass global properties into that nested build, so it reaches it too. This
+    only fires inside Petra.Processing.Functions, where _FunctionsExtensionCommonProps
+    is defined; it's a no-op for every other project.
+  -->
+  <PropertyGroup Condition="'$(_FunctionsExtensionCommonProps)' != ''">
+    <_FunctionsExtensionCommonProps>$(_FunctionsExtensionCommonProps);EnableSourceLink=false</_FunctionsExtensionCommonProps>
+  </PropertyGroup>
+
+</Project>

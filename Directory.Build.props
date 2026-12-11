@@ -1,0 +1,13 @@
+<Project>
+
+  <PropertyGroup>
+    <!--
+      This repo's git history uses SHA-256 object hashes. The .NET SDK's implicit
+      SourceLink-for-GitHub provider only accepts 40-char SHA-1 revision ids and
+      throws during build when it sees a 64-char SHA-256 one. Portable PDBs with
+      embedded SourceLink info aren't needed for this project, so disable it.
+    -->
+    <EnableSourceLink>false</EnableSourceLink>
+  </PropertyGroup>
+
+</Project>
