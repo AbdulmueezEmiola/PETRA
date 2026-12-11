@@ -2,8 +2,10 @@
   "profiles": {
     "Petra_Processing_Functions": {
       "commandName": "Project",
-      "commandLineArgs": "--port 7008",
-      "launchBrowser": false
+      "launchBrowser": false,
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
     }
   }
 }

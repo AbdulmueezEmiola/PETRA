@@ -2,8 +2,6 @@
 using Azure.Monitor.OpenTelemetry.Exporter;
 using Confluent.Kafka;
 using Microsoft.Azure.Cosmos;
-using Microsoft.Azure.Functions.Worker.Builder;
-using Microsoft.Azure.Functions.Worker.OpenTelemetry;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -20,14 +18,11 @@ using Petra.Processing.Functions.Handlers;
 using Petra.Processing.Functions.Retry;
 using StackExchange.Redis;
 
-var builder = FunctionsApplication.CreateBuilder(args);
-
-builder.ConfigureFunctionsWebApplication();
+var builder = Host.CreateApplicationBuilder(args);
 
 if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("APPLICATIONINSIGHTS_CONNECTION_STRING")))
 {
     builder.Services.AddOpenTelemetry()
-        .UseFunctionsWorkerDefaults()
         .UseAzureMonitorExporter();
 }
 
