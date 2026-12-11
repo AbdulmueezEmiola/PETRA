@@ -1,0 +1,97 @@
+<section class="detail" aria-labelledby="detail-title">
+  <a class="detail__back" routerLink="/queue">&larr; Back to queue</a>
+
+  @if (vm.loading()) {
+    <div class="detail__loading" role="status" aria-live="polite">Loading exception…</div>
+  } @else if (vm.error()) {
+    <div class="detail__error" role="alert">
+      <p>{{ vm.error() }}</p>
+      <button type="button" (click)="vm.reload()">Retry</button>
+    </div>
+  } @else if (vm.detail()) {
+    @let detail = vm.detail()!;
+
+    <header class="detail__header">
+      <h1 id="detail-title">
+        <span class="badge" [class.badge--high]="detail.severity === 'High'">
+          {{ detail.severity }}
+        </span>
+        {{ detail.ruleCode }}
+      </h1>
+      <p class="detail__meta">
+        Status: <strong>{{ detail.status }}</strong> &middot; Raised
+        {{ detail.raisedAt | date: 'medium' }}
+      </p>
+      <p class="detail__message">{{ detail.message }}</p>
+    </header>
+
+    <section class="detail__section" aria-labelledby="payment-title">
+      <h2 id="payment-title">Payment</h2>
+      <dl class="detail__grid">
+        <dt>End-to-end ID</dt>
+        <dd>{{ detail.payment.endToEndId }}</dd>
+
+        <dt>Debtor IBAN</dt>
+        <dd><code>{{ detail.payment.debtorIban }}</code></dd>
+
+        <dt>Creditor IBAN</dt>
+        <dd><code>{{ detail.payment.creditorIban }}</code></dd>
+
+        <dt>Amount</dt>
+        <dd>{{ detail.payment.amount | number: '1.2-2' }} {{ detail.payment.currency }}</dd>
+
+        <dt>Value date</dt>
+        <dd>{{ detail.payment.valueDate }}</dd>
+
+        <dt>Payment status</dt>
+        <dd>{{ detail.payment.status }}</dd>
+      </dl>
+    </section>
+
+    <section class="detail__section" aria-labelledby="ledger-title">
+      <h2 id="ledger-title">Ledger entries</h2>
+      @if (detail.ledger.length === 0) {
+        <p class="detail__empty">No ledger entries yet.</p>
+      } @else {
+        <table class="detail__table">
+          <thead>
+            <tr>
+              <th scope="col">Type</th>
+              <th scope="col">Amount</th>
+              <th scope="col">Created</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (entry of detail.ledger; track entry.entryId) {
+              <tr>
+                <td>{{ entry.type }}</td>
+                <td>{{ entry.amount | number: '1.2-2' }} {{ entry.currency }}</td>
+                <td>{{ entry.createdAt | date: 'medium' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </section>
+
+    <section class="detail__section" aria-labelledby="timeline-title">
+      <h2 id="timeline-title">Timeline</h2>
+      @if (vm.timeline().length === 0) {
+        <p class="detail__empty">No timeline events yet.</p>
+      } @else {
+        <ol class="detail__timeline">
+          @for (event of vm.timeline(); track event.id) {
+            <li>
+              <span class="detail__timeline-type">{{ event.eventType }}</span>
+              <time>{{ event.occurredAt | date: 'medium' }}</time>
+              <details>
+                <summary>Payload</summary>
+                <pre>{{ event.data | json }}</pre>
+              </details>
+            </li>
+          }
+        </ol>
+      }
+    </section>
+  }
+</section>

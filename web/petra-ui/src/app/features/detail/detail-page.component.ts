@@ -1,8 +1,22 @@
-import { Component } from '@angular/core';
+import { Component, effect, inject, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { DatePipe, DecimalPipe, JsonPipe } from '@angular/common';
+import { DetailViewModel } from './detail-view-model';
 
 @Component({
   selector: 'app-detail-page',
-  standalone: true,
-  template: `<p>Detail (placeholder)</p>`,
+  imports: [RouterLink, DatePipe, DecimalPipe, JsonPipe],
+  providers: [DetailViewModel],
+  templateUrl: './detail-page.component.html',
+  styleUrl: './detail-page.component.scss',
 })
-export class DetailPageComponent {}
+export class DetailPageComponent {
+  readonly id = input.required<string>();
+  readonly vm = inject(DetailViewModel);
+
+  constructor() {
+    effect(() => {
+      void this.vm.load(this.id());
+    });
+  }
+}
