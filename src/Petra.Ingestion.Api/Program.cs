@@ -24,6 +24,7 @@ builder.Services.AddSingleton(_ =>
     return new ProducerBuilder<string, string>(config).Build();
 });
 builder.Services.AddSingleton<IKafkaProducer, KafkaProducer>();
+builder.Services.AddHostedService<OutboxPublisher>();
 
 builder.Services.Configure<BlobStorageOptions>(
     builder.Configuration.GetSection(BlobStorageOptions.SectionName));
