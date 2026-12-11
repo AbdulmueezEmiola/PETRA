@@ -56,6 +56,14 @@ public sealed class AuditProjectionHost(
                 continue;
             }
 
+            if (envelope.Data.ValueKind is JsonValueKind.Undefined)
+            {
+                logger.LogWarning("Envelope missing data payload on {Topic}:{Partition}:{Offset}; skipping",
+                    result.Topic, result.Partition, result.Offset);
+                consumer.Commit(result);
+                continue;
+            }
+
             await using var scope = services.CreateAsyncScope();
             var projector = scope.ServiceProvider.GetRequiredService<AuditProjector>();
 
