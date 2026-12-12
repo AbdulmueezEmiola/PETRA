@@ -35,7 +35,8 @@ public sealed class FileStatusService(PetraDbContext db) : IFileStatusService
             clearedCount,
             exceptionCount,
             pendingCount,
-            status);
+            status,
+            file.ArchivedAt is not null);
     }
 
     private static string DeriveStatus(int paymentCount, int pendingCount)

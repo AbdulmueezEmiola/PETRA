@@ -15,6 +15,7 @@ public sealed class PaymentFileConfiguration : IEntityTypeConfiguration<PaymentF
         b.Property(x => x.BlobUri).HasMaxLength(512).IsRequired();
         b.Property(x => x.Sha256).HasMaxLength(64).IsRequired();
         b.Property(x => x.ReceivedAt).IsRequired();
+        b.Property(x => x.ArchivedAt);
         b.HasIndex(x => new { x.ClientId, x.ExternalFileId }).IsUnique()
             .HasDatabaseName("UX_PaymentFiles_Client_ExternalFile");
         b.HasIndex(x => new { x.ClientId, x.Sha256 }).IsUnique()

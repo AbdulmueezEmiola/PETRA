@@ -1,4 +1,8 @@
 using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Azure.Storage.Blobs;
 using Confluent.Kafka;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -7,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Petra.Infrastructure.Persistence;
+using Petra.Infrastructure.Storage;
 using Petra.IntegrationTests.Fixtures;
 using Testcontainers.Azurite;
 using Xunit;
@@ -96,6 +101,53 @@ public sealed class FilesEndpointTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+    }
+
+    [Fact]
+    public async Task Upload_duplicate_fileId_with_different_content_does_not_corrupt_original_blob()
+    {
+        using var client = _factory.CreateClient();
+
+        var uniqueId = $"D{Guid.NewGuid():N}"[..10];
+        var firstXml = (await File.ReadAllTextAsync("contracts/samples/demo.xml"))
+            .Replace("F-0001", uniqueId);
+        var firstBytes = Encoding.UTF8.GetBytes(firstXml);
+        var firstSha256 = Convert.ToHexString(SHA256.HashData(firstBytes));
+
+        // Same fileId, different payment content -> different hash, should be
+        // rejected without ever touching the blob already stored for firstXml.
+        var secondXml = firstXml.Replace("980.50", "999.99");
+        var secondBytes = Encoding.UTF8.GetBytes(secondXml);
+
+        var first = await client.PostAsync("/api/files", XmlContent(firstBytes));
+        var second = await client.PostAsync("/api/files", XmlContent(secondBytes));
+
+        Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+
+        var blob = new BlobServiceClient(AzuriteConnectionString(_fx.Azurite))
+            .GetBlobContainerClient("payment-files")
+            .GetBlobClient(BlobFileStore.PathFor(firstSha256));
+        var download = await blob.DownloadContentAsync();
+        Assert.Equal(firstXml, download.Value.Content.ToString());
+    }
+
+    [Fact]
+    public async Task Upload_demo_file_marks_it_archived_once_the_blob_write_succeeds()
+    {
+        using var client = _factory.CreateClient();
+        var uniqueId = $"D{Guid.NewGuid():N}"[..10];
+        var xml = (await File.ReadAllTextAsync("contracts/samples/demo.xml"))
+            .Replace("F-0001", uniqueId);
+        var bytes = Encoding.UTF8.GetBytes(xml);
+
+        var upload = await client.PostAsync("/api/files", XmlContent(bytes));
+        var fileId = (await upload.Content.ReadFromJsonAsync<JsonElement>())
+            .GetProperty("fileId").GetGuid();
+
+        var status = await client.GetFromJsonAsync<JsonElement>($"/api/files/{fileId}");
+
+        Assert.True(status.GetProperty("originalFileArchived").GetBoolean());
     }
 
     [Fact]

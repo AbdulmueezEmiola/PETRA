@@ -16,7 +16,8 @@ namespace Petra.Ingestion.Api.Controllers;
 public sealed class FilesController(
     PetraDbContext db,
     PaymentFileParser parser,
-    IFileStore fileStore) : ControllerBase
+    IFileStore fileStore,
+    ILogger<FilesController> logger) : ControllerBase
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -42,25 +43,27 @@ public sealed class FilesController(
         }
         var fileDto = parse.File!;
 
-        buffer.Position = 0;
-        var blobUri = await fileStore.UploadAsync(fileDto.ClientId, fileDto.FileId, buffer, ct);
+        var blobPath = BlobFileStore.PathFor(sha256);
+        var blobUri = fileStore.GetUri(blobPath);
 
         var internalFileId = Guid.NewGuid();
         var correlationId = Guid.NewGuid();
         var receivedAt = DateTimeOffset.UtcNow;
 
+        var fileEntity = new PaymentFileEntity
+        {
+            FileId = internalFileId,
+            ClientId = fileDto.ClientId,
+            ExternalFileId = fileDto.FileId,
+            BlobUri = blobUri,
+            Sha256 = sha256,
+            ReceivedAt = receivedAt,
+        };
+
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         try
         {
-            db.PaymentFiles.Add(new PaymentFileEntity
-            {
-                FileId = internalFileId,
-                ClientId = fileDto.ClientId,
-                ExternalFileId = fileDto.FileId,
-                BlobUri = blobUri,
-                Sha256 = sha256,
-                ReceivedAt = receivedAt,
-            });
+            db.PaymentFiles.Add(fileEntity);
 
             for (var i = 0; i < fileDto.Payments.Count; i++)
             {
@@ -110,7 +113,42 @@ public sealed class FilesController(
                 detail: "A file with this client+fileId, or this content hash, was already uploaded.");
         }
 
+        await TryArchiveAsync(fileEntity, blobPath, buffer, ct);
+
         return Accepted(new { fileId = internalFileId });
+    }
+
+    private async Task TryArchiveAsync(PaymentFileEntity fileEntity, string blobPath, Stream content, CancellationToken ct)
+    {
+        const int maxAttempts = 3;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                content.Position = 0;
+                await fileStore.UploadAsync(blobPath, content, ct);
+                fileEntity.ArchivedAt = DateTimeOffset.UtcNow;
+                await db.SaveChangesAsync(ct);
+                return;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (attempt < maxAttempts)
+            {
+                logger.LogWarning(ex,
+                    "Blob archive attempt {Attempt} failed for file {FileId} ({BlobPath})",
+                    attempt, fileEntity.FileId, blobPath);
+                await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), ct);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex,
+                    "Blob archive failed permanently for file {FileId} ({BlobPath}); original file will not be archived",
+                    fileEntity.FileId, blobPath);
+            }
+        }
     }
 
     [HttpGet("{id:guid}")]

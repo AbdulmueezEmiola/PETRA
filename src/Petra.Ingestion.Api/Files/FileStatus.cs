@@ -9,4 +9,5 @@ public sealed record FileStatus(
     int ClearedCount,
     int ExceptionCount,
     int PendingCount,
-    string Status);
+    string Status,
+    bool OriginalFileArchived);

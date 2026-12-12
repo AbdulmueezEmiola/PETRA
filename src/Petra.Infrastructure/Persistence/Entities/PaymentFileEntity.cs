@@ -8,4 +8,5 @@ public sealed class PaymentFileEntity
     public string BlobUri { get; set; } = default!;
     public string Sha256 { get; set; } = default!;
     public DateTimeOffset ReceivedAt { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
 }

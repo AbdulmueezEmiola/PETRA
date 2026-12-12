@@ -10,17 +10,45 @@ namespace Petra.IntegrationTests.Storage;
 [Collection(AzuriteCollection.Name)]
 public sealed class BlobFileStoreTests(AzuriteContainerFixture fx)
 {
+    private const string Sha256 = "AB1234567890ABCDEF1234567890ABCDEF1234567890ABCDEF1234567890AB";
+
     [Fact]
-    public async Task Upload_returns_uri_with_client_and_file()
+    public void PathFor_shards_by_the_first_two_hash_characters()
+    {
+        Assert.Equal("AB/" + Sha256, BlobFileStore.PathFor(Sha256));
+    }
+
+    [Fact]
+    public void GetUri_composes_the_uri_without_any_network_call()
     {
         var store = new BlobFileStore(
             new BlobServiceClient(AzuriteConnectionString(fx.Azurite)),
             Options.Create(new BlobStorageOptions { ContainerName = "payment-files" }));
 
-        using var content = new MemoryStream("<test/>"u8.ToArray());
-        var uri = await store.UploadAsync("ACME", "F-0001", content, CancellationToken.None);
+        var uri = store.GetUri(BlobFileStore.PathFor(Sha256));
 
-        Assert.Contains("payment-files/ACME/F-0001", uri);
+        Assert.Contains($"payment-files/AB/{Sha256}", uri);
+    }
+
+    [Fact]
+    public async Task Upload_then_upload_of_identical_content_is_a_harmless_overwrite()
+    {
+        var store = new BlobFileStore(
+            new BlobServiceClient(AzuriteConnectionString(fx.Azurite)),
+            Options.Create(new BlobStorageOptions { ContainerName = "payment-files" }));
+        var blobPath = BlobFileStore.PathFor(Sha256);
+
+        using var first = new MemoryStream("<test/>"u8.ToArray());
+        await store.UploadAsync(blobPath, first, CancellationToken.None);
+
+        using var second = new MemoryStream("<test/>"u8.ToArray());
+        await store.UploadAsync(blobPath, second, CancellationToken.None);
+
+        var blob = new BlobServiceClient(AzuriteConnectionString(fx.Azurite))
+            .GetBlobContainerClient("payment-files")
+            .GetBlobClient(blobPath);
+        var download = await blob.DownloadContentAsync();
+        Assert.Equal("<test/>", download.Value.Content.ToString());
     }
 
     private static string AzuriteConnectionString(AzuriteContainer azurite) =>
