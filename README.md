@@ -34,9 +34,8 @@ Needs Docker, the .NET 10 SDK, and Node.
 **1. Start the infrastructure:**
 
 ```bash
-cd deploy
-cp .env.example .env   # if you don't already have one — sets MSSQL_SA_PASSWORD
-docker compose up -d
+cp deploy/.env.example deploy/.env   # if you don't already have one — sets MSSQL_SA_PASSWORD
+(cd deploy && docker compose up -d)
 ```
 
 This brings up SQL Server (`localhost:14330`), Kafka (`localhost:9092`),
@@ -49,28 +48,25 @@ emulator (`localhost:8081`).
 dotnet ef database update --project src/Petra.Infrastructure --startup-project src/Petra.Ingestion.Api
 ```
 
-**3. Configure the SQL connection string.** `Petra.Ingestion.Api` and
-`Petra.Processing.Functions` read it from user secrets:
+**3. Configure the SQL connection string**, read from user secrets by all
+three services that need one:
 
 ```bash
-CONN="Server=localhost,14330;Database=Petra;User Id=sa;Password=<MSSQL_SA_PASSWORD from deploy/.env>;TrustServerCertificate=True;Encrypt=False"
+set -a; source deploy/.env; set +a
+CONN="Server=localhost,14330;Database=Petra;User Id=sa;Password=$MSSQL_SA_PASSWORD;TrustServerCertificate=True;Encrypt=False"
 dotnet user-secrets set "ConnectionStrings:Petra" "$CONN" --project src/Petra.Ingestion.Api
+dotnet user-secrets set "ConnectionStrings:Petra" "$CONN" --project src/Petra.Operations.Api
 dotnet user-secrets set "ConnectionStrings:Petra" "$CONN" --project src/Petra.Processing.Functions
 ```
 
 **4. Start the four backend services**, each in its own terminal:
 
 ```bash
-dotnet run --project src/Petra.Ingestion.Api                        # http://localhost:5198
-ConnectionStrings__Petra="$CONN" dotnet run --project src/Petra.Operations.Api   # http://localhost:5219
-cd src/Petra.Processing.Functions && dotnet run                      # background workers, no HTTP port
-dotnet run --project src/Petra.CoreBanking.Mock                      # http://localhost:5134
+dotnet run --project src/Petra.Ingestion.Api              # http://localhost:5198
+dotnet run --project src/Petra.Operations.Api              # http://localhost:5219
+cd src/Petra.Processing.Functions && dotnet run             # background workers, no HTTP port
+dotnet run --project src/Petra.CoreBanking.Mock              # http://localhost:5134
 ```
-
-`Petra.Operations.Api` has no user-secrets store, so its connection string
-has to be passed as the `ConnectionStrings__Petra` environment variable
-(the double underscore is .NET config's way of writing `ConnectionStrings:Petra`)
-rather than configured once with `dotnet user-secrets`.
 
 **5. Start the UI:**
 
@@ -117,7 +113,8 @@ dotnet test tests/Petra.IntegrationTests   # spins up its own containers via Tes
 
 cd web/petra-ui
 npm test                                    # Vitest unit/component tests
-MSSQL_SA_PASSWORD=<see deploy/.env> npm run e2e   # Playwright; needs the full stack above already running
+set -a; source ../../deploy/.env; set +a
+npm run e2e   # Playwright; needs the full stack above already running
 ```
 
 The Playwright suite (`web/petra-ui/e2e/`) drives the real app in a browser:
