@@ -3,6 +3,9 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
+  // All specs share one live dev stack (DB, Kafka, Redis); operator-path.spec.ts
+  // writes to it, so tests must not run concurrently across files either.
+  workers: 1,
   retries: 0,
   reporter: 'list',
   use: {
