@@ -12,6 +12,7 @@ public sealed class PetraDbContext(DbContextOptions<PetraDbContext> options) : D
     public DbSet<LedgerEntryEntity> LedgerEntries => Set<LedgerEntryEntity>();
     public DbSet<ExpectedPaymentEntity> ExpectedPayments => Set<ExpectedPaymentEntity>();
     public DbSet<ExceptionEntity> Exceptions => Set<ExceptionEntity>();
+    public DbSet<ApprovalRequestEntity> ApprovalRequests => Set<ApprovalRequestEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

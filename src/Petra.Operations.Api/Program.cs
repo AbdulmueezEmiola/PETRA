@@ -3,6 +3,7 @@ using Microsoft.Azure.Cosmos;
 using Microsoft.EntityFrameworkCore;
 using Petra.Infrastructure.Persistence;
 using Petra.Infrastructure.Queue;
+using Petra.Operations.Api.Approvals;
 using Petra.Operations.Api.Auth;
 using Petra.Operations.Api.Exceptions;
 using StackExchange.Redis;
@@ -47,6 +48,8 @@ builder.Services.AddSingleton(sp =>
 builder.Services.AddScoped<IExceptionDetailService, ExceptionDetailService>();
 builder.Services.AddScoped<IExceptionQueryService, ExceptionQueryService>();
 builder.Services.AddScoped<IExceptionTimelineService, ExceptionTimelineService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<IApprovalService, ApprovalService>();
 
 var app = builder.Build();
 
