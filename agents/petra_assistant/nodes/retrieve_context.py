@@ -10,12 +10,14 @@ from __future__ import annotations
 
 from petra_assistant.retrieval.policy_store import PolicyStore
 from petra_assistant.state import TriageState
+from petra_assistant.telemetry.otel import traced_node
 from petra_assistant.tools import mcp_client
 from petra_assistant.tools.schemas import EvidenceChunk, SimilarCase
 
 _store = PolicyStore()
 
 
+@traced_node("retrieve_context")
 async def retrieve_context(state: TriageState) -> dict:
     exception = state["exception"]
     query = f"{exception['ruleCode']} {exception['message']}"

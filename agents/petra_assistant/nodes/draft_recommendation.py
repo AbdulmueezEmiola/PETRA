@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from petra_assistant.providers import router
 from petra_assistant.state import TriageState
+from petra_assistant.telemetry.otel import traced_node
 from petra_assistant.tools.schemas import Recommendation
 
 _SYSTEM = """You are a payment-exception triage assistant drafting a recommended action: \
@@ -42,6 +43,7 @@ def _format_similar_cases(cases: list[dict]) -> str:
     )
 
 
+@traced_node("draft_recommendation")
 async def draft_recommendation(state: TriageState) -> dict:
     exception = state["exception"]
     user = (

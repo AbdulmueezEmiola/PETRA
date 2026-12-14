@@ -10,11 +10,19 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from dotenv import load_dotenv
 
-from petra_assistant.api.kafka_resume import start_resume_consumer, stop_resume_consumer
-from petra_assistant.checkpoint.redis_checkpointer import redis_checkpointer
-from petra_assistant.graph import build_graph
+load_dotenv()
+
+from fastapi import FastAPI, HTTPException  # noqa: E402
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor  # noqa: E402
+
+from petra_assistant.api.kafka_resume import start_resume_consumer, stop_resume_consumer  # noqa: E402
+from petra_assistant.checkpoint.redis_checkpointer import redis_checkpointer  # noqa: E402
+from petra_assistant.graph import build_graph  # noqa: E402
+from petra_assistant.telemetry.otel import setup_telemetry  # noqa: E402
+
+setup_telemetry()
 
 
 @asynccontextmanager
@@ -29,6 +37,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="PETRA Triage Assistant", lifespan=lifespan)
+FastAPIInstrumentor.instrument_app(app)
 
 
 def _thread_config(exception_id: str) -> dict:

@@ -103,6 +103,22 @@ services:
       timeout: 5s
       retries: 10
       start_period: 30s
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.76.0
+    container_name: petra-jaeger
+    ports:
+      - "16686:16686" # UI
+      - "4317:4317" # OTLP gRPC
+      - "4318:4318" # OTLP HTTP
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://localhost:16686 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 volumes:
   sqlserver-data:
   kafka-data:

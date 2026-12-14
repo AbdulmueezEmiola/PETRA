@@ -17,6 +17,8 @@ import os
 from confluent_kafka import Consumer
 from langgraph.types import Command
 
+from petra_assistant.telemetry.otel import get_tracer
+
 logger = logging.getLogger(__name__)
 
 _TOPIC = "exception.resolved"
@@ -66,20 +68,25 @@ async def _resume_loop(graph) -> None:
                 # already finalized - nothing paused here to resume.
                 continue
 
-            try:
-                await graph.ainvoke(
-                    Command(
-                        resume={
-                            "decision": data["decision"],
-                            "decided_by": data["decidedBy"],
-                            "decision_reason": data.get("reason"),
-                        }
-                    ),
-                    config=config,
-                )
-                logger.info("Resumed triage run for exception %s", exception_id)
-            except Exception:
-                logger.exception("Failed to resume triage run for exception %s", exception_id)
+            # Not covered by FastAPIInstrumentor (there's no inbound HTTP request
+            # here), so this is its own trace root rather than a child span.
+            with get_tracer().start_as_current_span(
+                "agent.resume", attributes={"exception_id": exception_id}
+            ):
+                try:
+                    await graph.ainvoke(
+                        Command(
+                            resume={
+                                "decision": data["decision"],
+                                "decided_by": data["decidedBy"],
+                                "decision_reason": data.get("reason"),
+                            }
+                        ),
+                        config=config,
+                    )
+                    logger.info("Resumed triage run for exception %s", exception_id)
+                except Exception:
+                    logger.exception("Failed to resume triage run for exception %s", exception_id)
     except asyncio.CancelledError:
         pass
     finally:

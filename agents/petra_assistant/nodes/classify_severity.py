@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from petra_assistant.providers import router
 from petra_assistant.state import TriageState
+from petra_assistant.telemetry.otel import traced_node
 from petra_assistant.tools import mcp_client
 from petra_assistant.tools.schemas import SeverityAssessment
 
@@ -36,6 +37,7 @@ def _is_flagged(iban: str) -> bool:
     return iban[:2].upper() in _FLAGGED_JURISDICTIONS
 
 
+@traced_node("classify_severity")
 async def classify_severity(state: TriageState) -> dict:
     exception = await mcp_client.get_exception(state["exception_id"])
     payment = exception["payment"]

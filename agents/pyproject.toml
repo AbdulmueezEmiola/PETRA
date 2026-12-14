@@ -20,6 +20,10 @@ uvicorn = { extras = ["standard"], version = "^0.38" }
 pydantic = "^2.9"
 python-dotenv = "^1.0"
 httpx = "^0.28"
+opentelemetry-sdk = "1.46.1"
+opentelemetry-exporter-otlp-proto-http = "1.46.1"
+opentelemetry-instrumentation-fastapi = "0.67b1"
+google-genai = "3.9.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.3"

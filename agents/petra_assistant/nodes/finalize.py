@@ -8,7 +8,9 @@ only records that outcome in this run's own state.
 from __future__ import annotations
 
 from petra_assistant.state import TriageState
+from petra_assistant.telemetry.otel import traced_node
 
 
+@traced_node("finalize")
 async def finalize(state: TriageState) -> dict:
     return {"final_status": state.get("decision", "Unknown")}

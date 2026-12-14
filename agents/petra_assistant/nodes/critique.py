@@ -10,6 +10,7 @@ from __future__ import annotations
 from petra_assistant.providers import router
 from petra_assistant.retrieval.policy_store import PolicyChunk
 from petra_assistant.state import TriageState
+from petra_assistant.telemetry.otel import traced_node
 from petra_assistant.tools.schemas import Recommendation
 from petra_assistant.verification.critic import critique as _critique
 
@@ -18,6 +19,7 @@ _CONFIDENCE_THRESHOLD = 0.6
 _MAX_RETRIES = 1
 
 
+@traced_node("critique")
 async def critique(state: TriageState) -> dict:
     recommendation = Recommendation.model_validate(state["recommendation"])
     evidence = [

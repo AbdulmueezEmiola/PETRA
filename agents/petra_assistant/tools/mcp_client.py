@@ -16,6 +16,8 @@ from typing import Any
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
+from petra_assistant.telemetry.otel import get_tracer
+
 
 def _server_url() -> str:
     return os.environ.get("MCP_SERVER_URL", "http://localhost:5250/mcp")
@@ -30,10 +32,13 @@ async def _session():
 
 
 async def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    async with _session() as session:
-        result = await session.call_tool(name, arguments)
-        text = result.content[0].text
-        return json.loads(text)
+    with get_tracer().start_as_current_span(
+        f"execute_tool {name}", attributes={"gen_ai.tool.name": name}
+    ):
+        async with _session() as session:
+            result = await session.call_tool(name, arguments)
+            text = result.content[0].text
+            return json.loads(text)
 
 
 async def get_exception(exception_id: str) -> dict[str, Any]:

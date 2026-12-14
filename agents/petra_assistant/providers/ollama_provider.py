@@ -21,6 +21,7 @@ import httpx
 from pydantic import ValidationError
 
 from petra_assistant.providers.base import SchemaT
+from petra_assistant.telemetry.otel import get_tracer
 
 _DEFAULT_MODEL = os.environ.get("OLLAMA_MODEL", "llama3.1:8b")
 _BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
@@ -43,25 +44,48 @@ class OllamaProvider:
     ) -> SchemaT:
         del tier  # One local model handles every tier for now.
 
-        last_error: Exception | None = None
-        for _ in range(2):
-            response = await self._client.post(
-                "/api/chat",
-                json={
-                    "model": self._model,
-                    "messages": [
-                        {"role": "system", "content": system},
-                        {"role": "user", "content": user},
-                    ],
-                    "format": schema.model_json_schema(),
-                    "stream": False,
-                },
-            )
-            response.raise_for_status()
-            content = response.json()["message"]["content"]
-            try:
-                return schema.model_validate_json(content)
-            except ValidationError as exc:
-                last_error = exc
+        with get_tracer().start_as_current_span(
+            f"chat {self._model}",
+            attributes={"gen_ai.system": "ollama", "gen_ai.request.model": self._model},
+        ) as span:
+            last_error: Exception | None = None
+            input_tokens = 0
+            output_tokens = 0
+            for attempt in range(2):
+                response = await self._client.post(
+                    "/api/chat",
+                    json={
+                        "model": self._model,
+                        "messages": [
+                            {"role": "system", "content": system},
+                            {"role": "user", "content": user},
+                        ],
+                        "format": schema.model_json_schema(),
+                        "stream": False,
+                    },
+                )
+                response.raise_for_status()
+                body = response.json()
+                # prompt_eval_count/eval_count are Ollama's names for input/output
+                # token counts; summed across attempts since a retry is a second
+                # real local-inference call, not a free one.
+                input_tokens += body.get("prompt_eval_count", 0)
+                output_tokens += body.get("eval_count", 0)
+                content = body["message"]["content"]
+                try:
+                    result = schema.model_validate_json(content)
+                except ValidationError as exc:
+                    last_error = exc
+                    span.add_event(f"attempt {attempt + 1}: invalid {schema.__name__} JSON")
+                    continue
 
-        raise RuntimeError(f"Ollama returned invalid {schema.__name__} JSON twice in a row") from last_error
+                span.set_attribute("gen_ai.response.model", body.get("model", self._model))
+                span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
+                span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
+                return result
+
+            if last_error is not None:
+                span.record_exception(last_error)
+            raise RuntimeError(
+                f"Ollama returned invalid {schema.__name__} JSON twice in a row"
+            ) from last_error

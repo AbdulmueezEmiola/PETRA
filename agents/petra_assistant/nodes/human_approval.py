@@ -11,8 +11,10 @@ from __future__ import annotations
 from langgraph.types import interrupt
 
 from petra_assistant.state import TriageState
+from petra_assistant.telemetry.otel import traced_node
 
 
+@traced_node("human_approval")
 async def human_approval(state: TriageState) -> dict:
     decision = interrupt(
         {

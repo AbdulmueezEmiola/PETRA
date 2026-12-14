@@ -3,6 +3,11 @@ the provider. Phase 1 ships one active provider at a time, chosen by the
 PETRA_MODEL_PROVIDER env var (default "ollama", since it's free to run);
 Phase 2 adds real severity/cost/sensitivity-driven routing between them and
 automatic fallback on timeout/error from the primary.
+
+Three providers exist: "anthropic" (paid, most reliable structured output),
+"ollama" (free, fully local), and "gemini" (free, hosted - added to get a
+real hosted-model latency comparison against Ollama without spending
+anything; see the Jaeger trace comparison it was built for).
 """
 
 from __future__ import annotations
@@ -18,6 +23,10 @@ def _build_provider() -> ModelProvider:
         from petra_assistant.providers.anthropic_provider import AnthropicProvider
 
         return AnthropicProvider()
+    if name == "gemini":
+        from petra_assistant.providers.gemini_provider import GeminiProvider
+
+        return GeminiProvider()
     from petra_assistant.providers.ollama_provider import OllamaProvider
 
     return OllamaProvider()

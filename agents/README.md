@@ -21,6 +21,12 @@ classify_severity -> retrieve_context -> draft_recommendation -> verify_citation
   (`api/kafka_resume.py`) reads the same `exception.resolved` topic the rest of PETRA
   already publishes to, and resumes the matching paused thread when a human actually
   decides.
+- Every node, MCP tool call, and model call emits an OpenTelemetry span (GenAI
+  semantic conventions - `gen_ai.system`, `gen_ai.request.model`,
+  `gen_ai.usage.*`), exported to the local Jaeger container. Scoped to this
+  service's own execution, not a cross-service trace spanning the `.NET` side -
+  that needs trace-context propagation through Kafka headers across all four
+  `.NET` services, which hasn't been built.
 
 ## Prerequisites
 
@@ -34,6 +40,10 @@ classify_severity -> retrieve_context -> draft_recommendation -> verify_citation
   - `anthropic` - needs an Anthropic Console account with API credit
     (`ant auth login`, or set `ANTHROPIC_API_KEY`). Separate from a claude.ai
     subscription.
+  - `gemini` - free, hosted. Get a free API key at
+    [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and set
+    `GEMINI_API_KEY`. Added to get a real hosted-model latency number next to
+    the local Ollama one, without spending anything.
 
 ## Run it
 
@@ -52,6 +62,10 @@ The run only ever resumes when a human approves/rejects the matching exception
 through the existing `.NET` approval endpoints, which publish `exception.resolved`;
 this service's background consumer picks that up and the graph continues to
 `finalize`.
+
+With the `jaeger` service up (`docker compose -f ../deploy/compose.yaml up -d
+jaeger`), watch a run's spans at <http://localhost:16686> - search for service
+`petra-assistant`.
 
 ## Tests
 
