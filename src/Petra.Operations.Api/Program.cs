@@ -1,6 +1,8 @@
+using Confluent.Kafka;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Azure.Cosmos;
 using Microsoft.EntityFrameworkCore;
+using Petra.Infrastructure.Messaging;
 using Petra.Infrastructure.Persistence;
 using Petra.Infrastructure.Queue;
 using Petra.Operations.Api.Approvals;
@@ -25,6 +27,15 @@ builder.Services.AddAuthorization();
 
 builder.Services.AddDbContext<PetraDbContext>(o =>
     o.UseSqlServer(builder.Configuration.GetConnectionString("Petra")));
+
+builder.Services.AddSingleton(_ =>
+{
+    var config = new ProducerConfig { BootstrapServers = builder.Configuration["Kafka:BootstrapServers"] };
+    return new ProducerBuilder<string, string>(config).Build();
+});
+builder.Services.AddSingleton<IKafkaProducer, KafkaProducer>();
+builder.Services.AddHostedService<OutboxPublisher>();
+
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
     ConnectionMultiplexer.Connect(builder.Configuration["Redis:ConnectionString"] ?? "localhost:6379"));
 
