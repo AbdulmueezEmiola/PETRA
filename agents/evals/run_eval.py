@@ -78,6 +78,12 @@ def _estimate_cost(model: str | None, input_tokens: int, output_tokens: int) -> 
 
 
 def _usage_from_spans(spans) -> tuple[int, int, str | None]:
+    # gen_ai.response.model is only set by a provider after a successful
+    # parse, unlike gen_ai.request.model (set when the span opens, before
+    # the call can fail) - with fallback enabled, a failed primary attempt
+    # still emits a "chat {model}" span, so keying off the response model
+    # is what keeps a failed attempt from being misattributed as the model
+    # that actually answered.
     input_tokens = 0
     output_tokens = 0
     model: str | None = None
@@ -87,7 +93,7 @@ def _usage_from_spans(spans) -> tuple[int, int, str | None]:
         attrs = span.attributes or {}
         input_tokens += attrs.get("gen_ai.usage.input_tokens", 0)
         output_tokens += attrs.get("gen_ai.usage.output_tokens", 0)
-        model = model or attrs.get("gen_ai.request.model")
+        model = model or attrs.get("gen_ai.response.model")
     return input_tokens, output_tokens, model
 
 

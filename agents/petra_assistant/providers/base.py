@@ -1,10 +1,11 @@
-"""The seam Phase 2's automatic fallback plugs into.
+"""The protocol every concrete provider implements, including
+FallbackProvider, which composes two of them behind the same interface.
 
-Phase 1 ships three concrete providers (Anthropic, Ollama, Gemini) but runs
-only one at a time, chosen by router.py. Every node calls providers through
-this protocol and through router.get_provider(), never by importing a
-concrete provider directly, so adding real fallback-on-error later is a
-router change, not a node rewrite.
+Three concrete providers exist (Anthropic, Ollama, Gemini). Every node calls
+providers through this protocol and through router.get_provider(), never by
+importing a concrete provider directly, so router.py deciding whether to
+wrap the active provider in a fallback is a router change, not a node
+rewrite.
 """
 
 from __future__ import annotations

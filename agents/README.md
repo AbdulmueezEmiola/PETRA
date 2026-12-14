@@ -44,6 +44,10 @@ classify_severity -> retrieve_context -> draft_recommendation -> verify_citation
     [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and set
     `GEMINI_API_KEY`. Added to get a real hosted-model latency number next to
     the local Ollama one, without spending anything.
+  - Optionally, set `PETRA_MODEL_FALLBACK_PROVIDER` to a second provider name
+    to fall back to if the primary times out (`PETRA_PROVIDER_TIMEOUT_SECONDS`,
+    default 60) or errors - unset by default, same single-provider behavior
+    as before this existed.
 
 ## Run it
 
