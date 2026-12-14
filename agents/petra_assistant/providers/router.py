@@ -1,20 +1,32 @@
-"""Policy-based routing: classify_severity's output picks a tier, this picks
-the provider. One active provider is chosen by the PETRA_MODEL_PROVIDER env
-var (default "ollama", since it's free to run); real severity/cost/
-sensitivity-driven routing between providers is still open (CLAUDE.md
-§9.1) - this only adds automatic fallback on timeout/error from that one
-provider to a second, optional one.
+"""Policy-based routing: classify_severity's output picks a tier
+(critic/standard/escalated, from severity + data sensitivity - see
+pick_tier), this picks which provider handles that tier.
+
+Every tier defaults to PETRA_MODEL_PROVIDER (default "ollama"), so with no
+per-tier override set, every call uses the one configured provider - exactly
+the prior behavior, and what the eval harness relies on for a clean
+provider-vs-provider comparison. Set PETRA_PROVIDER_CRITIC,
+PETRA_PROVIDER_STANDARD, and/or PETRA_PROVIDER_ESCALATED to override just
+that tier, e.g. PETRA_PROVIDER_ESCALATED=anthropic to reserve the paid,
+most-reliable provider for Critical-severity/data-sensitive cases while
+everything else stays on the free default.
+
+A payment's amount is a third input a fuller routing policy could weigh
+alongside severity and data sensitivity - not wired in here: the agent's
+exception payload carries the amount but not the client's actual configured
+limit to compare it against (that lives in the .NET side, not plumbed
+through MCP), so a code-level amount threshold here would be an invented
+number, not a real signal. A named gap, not a silently dropped one.
 
 Three providers exist: "anthropic" (paid, most reliable structured output),
 "ollama" (free, fully local), and "gemini" (free, hosted - added to get a
 real hosted-model latency comparison against Ollama without spending
 anything; see the Jaeger trace comparison it was built for).
 
-Fallback is opt-in via PETRA_MODEL_FALLBACK_PROVIDER: unset, behavior is
-exactly as before (one provider, no wrapping). Set it to a second provider
-name and every call tries PETRA_MODEL_PROVIDER first, under a
-PETRA_PROVIDER_TIMEOUT_SECONDS wall-clock timeout (default 60s), and falls
-back once on any exception or timeout.
+Fallback is opt-in via PETRA_MODEL_FALLBACK_PROVIDER: unset, no wrapping.
+Set it to a second provider name and every tier's call tries its own
+provider first, under a PETRA_PROVIDER_TIMEOUT_SECONDS wall-clock timeout
+(default 60s), and falls back once on any exception or timeout.
 """
 
 from __future__ import annotations
@@ -22,6 +34,8 @@ from __future__ import annotations
 import os
 
 from petra_assistant.providers.base import ModelProvider
+
+_TIERS = ("critic", "standard", "escalated")
 
 
 def _build_named_provider(name: str) -> ModelProvider:
@@ -40,26 +54,35 @@ def _build_named_provider(name: str) -> ModelProvider:
     raise ValueError(f"Unknown model provider: {name!r}")
 
 
-def _build_provider() -> ModelProvider:
-    primary_name = os.environ.get("PETRA_MODEL_PROVIDER", "ollama")
-    primary = _build_named_provider(primary_name)
+def _provider_name_for_tier(tier: str, default_name: str) -> str:
+    return os.environ.get(f"PETRA_PROVIDER_{tier.upper()}") or default_name
 
+
+def _build_providers() -> dict[str, ModelProvider]:
+    default_name = os.environ.get("PETRA_MODEL_PROVIDER", "ollama")
     fallback_name = os.environ.get("PETRA_MODEL_FALLBACK_PROVIDER")
-    if not fallback_name:
-        return primary
-    if fallback_name == primary_name:
-        raise ValueError(
-            "PETRA_MODEL_FALLBACK_PROVIDER must differ from PETRA_MODEL_PROVIDER"
-        )
-
-    from petra_assistant.providers.fallback_provider import FallbackProvider
-
-    secondary = _build_named_provider(fallback_name)
     timeout_seconds = float(os.environ.get("PETRA_PROVIDER_TIMEOUT_SECONDS", "60"))
-    return FallbackProvider(primary, secondary, timeout_seconds=timeout_seconds)
+
+    instances: dict[str, ModelProvider] = {}
+
+    def instance(name: str) -> ModelProvider:
+        if name not in instances:
+            instances[name] = _build_named_provider(name)
+        return instances[name]
+
+    def wrapped(name: str) -> ModelProvider:
+        primary = instance(name)
+        if not fallback_name or fallback_name == name:
+            return primary
+
+        from petra_assistant.providers.fallback_provider import FallbackProvider
+
+        return FallbackProvider(primary, instance(fallback_name), timeout_seconds=timeout_seconds)
+
+    return {tier: wrapped(_provider_name_for_tier(tier, default_name)) for tier in _TIERS}
 
 
-_provider = _build_provider()
+_providers = _build_providers()
 
 
 def pick_tier(*, severity: str, data_sensitive: bool) -> str:
@@ -71,5 +94,4 @@ def pick_tier(*, severity: str, data_sensitive: bool) -> str:
 
 
 def get_provider(tier: str) -> ModelProvider:
-    del tier  # Phase 1: one provider for every tier; Phase 2 will branch here.
-    return _provider
+    return _providers[tier]
