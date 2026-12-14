@@ -4,6 +4,15 @@ Builds the evidence bundle draft_recommendation must cite from and
 verify_citations will check against - citations are only ever checked against
 what was actually retrieved in *this* run, so this node's output is the
 source of truth for that check.
+
+For a data-sensitive exception, POL-JURISDICTION's chunks are merged in
+unconditionally rather than left to hybrid search's ranking: the query is
+built from the rule code and exception message, neither of which mentions
+jurisdiction, so POL-JURISDICTION can rank outside the top-k purely because
+nothing in the query matches it - even though POL-JURISDICTION itself says a
+flagged-jurisdiction payment must never skip human review with that context
+made explicit. A probabilistic retrieval fix isn't a strong enough guarantee
+for a policy phrased that way.
 """
 
 from __future__ import annotations
@@ -27,6 +36,14 @@ async def retrieve_context(state: TriageState) -> dict:
         EvidenceChunk(doc_id=chunk.doc_id, chunk_id=chunk.chunk_id, text=chunk.text, score=score)
         for chunk, score in scored_chunks
     ]
+
+    if state.get("data_sensitive"):
+        seen_chunk_ids = {chunk.chunk_id for chunk in evidence}
+        for chunk in _store.chunks_for_doc("POL-JURISDICTION"):
+            if chunk.chunk_id not in seen_chunk_ids:
+                evidence.append(
+                    EvidenceChunk(doc_id=chunk.doc_id, chunk_id=chunk.chunk_id, text=chunk.text, score=1.0)
+                )
 
     raw_cases = await mcp_client.get_similar_resolved_exceptions(state["exception_id"], top_k=3)
     similar_cases = [

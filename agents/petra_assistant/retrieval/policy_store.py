@@ -65,6 +65,9 @@ class PolicyStore:
     def __init__(self) -> None:
         self._chunks = load_corpus()
         self._by_chunk_id = {c.chunk_id: c for c in self._chunks}
+        self._by_doc_id: dict[str, list[PolicyChunk]] = {}
+        for chunk in self._chunks:
+            self._by_doc_id.setdefault(chunk.doc_id, []).append(chunk)
 
         client = chromadb.Client()
         self._collection = client.get_or_create_collection("petra_policy")
@@ -77,6 +80,9 @@ class PolicyStore:
 
     def known_chunk_ids(self) -> set[str]:
         return set(self._by_chunk_id)
+
+    def chunks_for_doc(self, doc_id: str) -> list[PolicyChunk]:
+        return list(self._by_doc_id.get(doc_id, []))
 
     def search(self, query: str, k: int = 5) -> list[PolicyChunk]:
         return [chunk for chunk, _score in self.search_scored(query, k)]

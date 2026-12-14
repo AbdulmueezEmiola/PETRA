@@ -21,15 +21,32 @@ live and simplify away the getattr calls once confirmed.
 
 from __future__ import annotations
 
+import asyncio
 import os
 
 from google import genai
+from google.genai import errors as genai_errors
 from pydantic import ValidationError
 
 from petra_assistant.providers.base import SchemaT
 from petra_assistant.telemetry.otel import get_tracer
 
 _DEFAULT_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+_MAX_JSON_RETRIES = 2
+_MAX_RATE_LIMIT_RETRIES = 3
+_DEFAULT_RATE_LIMIT_BACKOFF_SECONDS = 20.0
+
+
+def _retry_delay_seconds(exc: genai_errors.APIError) -> float:
+    error = (exc.details or {}).get("error", {})
+    for item in error.get("details", []):
+        delay = item.get("retryDelay")
+        if delay:
+            try:
+                return float(delay.rstrip("s"))
+            except ValueError:
+                pass
+    return _DEFAULT_RATE_LIMIT_BACKOFF_SECONDS
 
 
 class GeminiProvider:
@@ -56,15 +73,30 @@ class GeminiProvider:
             last_error: Exception | None = None
             input_tokens = 0
             output_tokens = 0
-            for attempt in range(2):
-                response = await self._client.aio.models.generate_content(
-                    model=self._model,
-                    contents=f"{system}\n\n{user}",
-                    config={
-                        "response_mime_type": "application/json",
-                        "response_json_schema": schema.model_json_schema(),
-                    },
-                )
+            json_attempts = 0
+            rate_limit_retries = 0
+
+            while json_attempts < _MAX_JSON_RETRIES:
+                try:
+                    response = await self._client.aio.models.generate_content(
+                        model=self._model,
+                        contents=f"{system}\n\n{user}",
+                        config={
+                            "response_mime_type": "application/json",
+                            "response_json_schema": schema.model_json_schema(),
+                        },
+                    )
+                except genai_errors.APIError as exc:
+                    if exc.code in (429, 500, 503) and rate_limit_retries < _MAX_RATE_LIMIT_RETRIES:
+                        rate_limit_retries += 1
+                        delay = _retry_delay_seconds(exc)
+                        span.add_event(f"{exc.code} from Gemini, retry {rate_limit_retries} after {delay:.0f}s")
+                        await asyncio.sleep(delay)
+                        continue
+                    span.record_exception(exc)
+                    raise
+
+                json_attempts += 1
                 usage = response.usage_metadata
                 if usage is not None:
                     input_tokens += getattr(usage, "prompt_token_count", 0) or 0
@@ -73,7 +105,7 @@ class GeminiProvider:
                     result = schema.model_validate_json(response.text)
                 except ValidationError as exc:
                     last_error = exc
-                    span.add_event(f"attempt {attempt + 1}: invalid {schema.__name__} JSON")
+                    span.add_event(f"attempt {json_attempts}: invalid {schema.__name__} JSON")
                     continue
 
                 span.set_attribute("gen_ai.response.model", self._model)

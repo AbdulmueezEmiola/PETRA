@@ -81,3 +81,14 @@ in-memory checkpointer, not Redis), then resumes it with the same payload shape
 `finalize`. MCP and the model provider are faked; hybrid retrieval runs for real
 against the local policy corpus - no live `.NET` stack, Kafka, Redis, or Anthropic
 key is needed to run the test suite.
+
+## Evals
+
+```bash
+poetry run python -m evals.run_eval   # report only
+poetry run python -m evals.gate       # report + pass/fail gate, exits 1 on regression
+```
+
+15 cases, real graph, real model provider, real retrieval - see
+[`evals/README.md`](evals/README.md) for what's measured and how the gate's
+thresholds are chosen.

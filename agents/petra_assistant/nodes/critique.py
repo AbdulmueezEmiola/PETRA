@@ -29,7 +29,11 @@ async def critique(state: TriageState) -> dict:
 
     provider = router.get_provider(_CRITIC_TIER)
     result = await _critique(
-        provider, recommendation=recommendation, evidence=evidence, tier=_CRITIC_TIER
+        provider,
+        recommendation=recommendation,
+        evidence=evidence,
+        exception_message=state["exception"]["message"],
+        tier=_CRITIC_TIER,
     )
 
     low_confidence = result.confidence < _CONFIDENCE_THRESHOLD or result.contradicts_policy

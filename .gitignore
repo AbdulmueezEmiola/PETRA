@@ -155,6 +155,11 @@ dmypy.json
 .pyre/
 .ruff_cache/
 
+# Generated eval run output - depends on whichever model/provider ran it,
+# not meant to be tracked (agents/evals/cases.json, the eval cases
+# themselves, is still tracked)
+agents/evals/results/
+
 # ============================================================
 # Docker / containers
 # ============================================================
