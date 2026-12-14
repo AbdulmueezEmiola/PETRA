@@ -1,0 +1,30 @@
+using Microsoft.EntityFrameworkCore;
+using ModelContextProtocol.AspNetCore;
+using Petra.Infrastructure.Persistence;
+using Petra.Infrastructure.Queue;
+using Petra.Mcp.Exceptions;
+using Petra.Mcp.SemanticMemory;
+using StackExchange.Redis;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddDbContext<PetraDbContext>(o =>
+    o.UseSqlServer(builder.Configuration.GetConnectionString("Petra")));
+builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
+    ConnectionMultiplexer.Connect(builder.Configuration["Redis:ConnectionString"] ?? "localhost:6379"));
+builder.Services.AddSingleton<IExceptionQueue, RedisExceptionQueue>();
+
+builder.Services.AddScoped<McpExceptionReader>();
+builder.Services.AddScoped<ResolvedExceptionCorpus>();
+
+builder.Services.AddMcpServer()
+    .WithHttpTransport(options => options.SessionMode = HttpServerSessionMode.Stateless)
+    .WithToolsFromAssembly();
+
+var app = builder.Build();
+
+app.MapMcp("/mcp");
+
+app.Run();
+
+public partial class Program;

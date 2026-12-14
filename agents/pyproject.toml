@@ -1,0 +1,33 @@
+[tool.poetry]
+name = "petra-assistant"
+version = "0.1.0"
+description = "PETRA Sprint 5 AI triage assistant: a LangGraph agent that drafts a recommendation for an open payment exception and pauses for human approval."
+authors = ["PETRA"]
+package-mode = true
+packages = [{ include = "petra_assistant" }]
+
+[tool.poetry.dependencies]
+python = ">=3.11,<3.15"
+langgraph = "1.3.3"
+langgraph-checkpoint-redis = "0.6.0"
+anthropic = "2.20.0"
+mcp = "2.3.0"
+chromadb = "1.5.9"
+rank-bm25 = "0.2.2"
+confluent-kafka = "2.16.2"
+fastapi = "0.168.0"
+uvicorn = { extras = ["standard"], version = "^0.38" }
+pydantic = "^2.9"
+python-dotenv = "^1.0"
+httpx = "^0.28"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.3"
+pytest-asyncio = "^0.25"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

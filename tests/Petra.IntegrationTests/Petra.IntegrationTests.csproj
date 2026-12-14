@@ -33,6 +33,7 @@
     <ProjectReference Include="..\..\src\Petra.Operations.Api\Petra.Operations.Api.csproj" Aliases="OperationsApiAssembly" />
     <ProjectReference Include="..\..\src\Petra.Processing.Functions\Petra_Processing_Functions.csproj" Aliases="FunctionsAssembly" />
     <ProjectReference Include="..\..\src\Petra.CoreBanking.Mock\Petra.CoreBanking.Mock.csproj" Aliases="CoreBankingMockAssembly" />
+    <ProjectReference Include="..\..\src\Petra.Mcp\Petra.Mcp.csproj" Aliases="McpAssembly" />
   </ItemGroup>
 
   <ItemGroup>

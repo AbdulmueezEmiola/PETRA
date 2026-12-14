@@ -72,7 +72,7 @@ services:
       start_period: 10s
 
   redis:
-    image: redis:7-alpine
+    image: redis/redis-stack-server:latest
     container_name: petra-redis
     ports:
       - "6379:6379"
