@@ -4,10 +4,13 @@ using Microsoft.EntityFrameworkCore;
 using Petra.Infrastructure.Messaging;
 using Petra.Infrastructure.Persistence;
 using Petra.Infrastructure.Storage;
+using Petra.Infrastructure.Telemetry;
 using Petra.Ingestion.Api.Files;
 using Petra.Ingestion.Api.Ingestion;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddPetraTelemetry(builder.Configuration, "petra-ingestion-api");
 
 // Add services to the container.
 

@@ -32,6 +32,7 @@ public sealed class KafkaConsumerHost(
             catch (ConsumeException ex) { logger.LogError(ex, "Consume failed"); continue; }
             if (result is null) continue;
 
+            using var activity = KafkaTraceContext.StartConsumerActivity(result.Topic, result.Message.Headers);
             await ProcessWithRetryAsync(result, ct);
             consumer.Commit(result);
         }

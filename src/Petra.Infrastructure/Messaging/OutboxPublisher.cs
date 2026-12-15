@@ -41,7 +41,7 @@ public sealed class OutboxPublisher(
         var count = 0;
         foreach (var row in pending)
         {
-            await producer.PublishAsync(row.Topic, row.Key, row.Payload, ct);
+            await producer.PublishAsync(row.Topic, row.Key, row.Payload, row.TraceContext, ct);
             row.PublishedAt = DateTimeOffset.UtcNow;
             count++;
         }

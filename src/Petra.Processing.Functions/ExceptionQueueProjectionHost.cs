@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Petra.Contracts.Events;
+using Petra.Infrastructure.Messaging;
 using Petra.Infrastructure.Queue;
 
 namespace Petra.Processing.Functions;
@@ -26,6 +27,8 @@ public sealed class ExceptionQueueProjectionHost(
             catch (OperationCanceledException) { break; }
             catch (ConsumeException ex) { logger.LogError(ex, "Consume failed"); continue; }
             if (result is null) continue;
+
+            using var activity = KafkaTraceContext.StartConsumerActivity(result.Topic, result.Message.Headers);
 
             using var doc = JsonDocument.Parse(result.Message.Value);
             var root = doc.RootElement;

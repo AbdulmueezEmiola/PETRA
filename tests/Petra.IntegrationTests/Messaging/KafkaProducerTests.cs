@@ -22,7 +22,8 @@ public sealed class KafkaProducerTests(KafkaFixture fx)
 
         var key = Guid.NewGuid().ToString();
         var payload = $$"""{"eventId":"{{Guid.NewGuid()}}","type":"payment.received"}""";
-        await producer.PublishAsync(topic, key, payload, CancellationToken.None);
+        var traceContext = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+        await producer.PublishAsync(topic, key, payload, traceContext, CancellationToken.None);
 
         using var consumer = new ConsumerBuilder<string, string>(new ConsumerConfig
         {
@@ -42,6 +43,8 @@ public sealed class KafkaProducerTests(KafkaFixture fx)
 
         Assert.NotNull(result);
         Assert.Equal(payload, result!.Message.Value);
+        Assert.True(result.Message.Headers.TryGetLastBytes("traceparent", out var header));
+        Assert.Equal(traceContext, System.Text.Encoding.UTF8.GetString(header));
     }
 
     private static async Task CreateTopicAsync(string bootstrap, string topic)

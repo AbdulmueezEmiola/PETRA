@@ -13,6 +13,7 @@ using Petra.Infrastructure.CoreBanking;
 using Petra.Infrastructure.Messaging;
 using Petra.Infrastructure.Persistence;
 using Petra.Infrastructure.Queue;
+using Petra.Infrastructure.Telemetry;
 using Petra.Processing.Functions;
 using Petra.Processing.Functions.Handlers;
 using Petra.Processing.Functions.Retry;
@@ -23,6 +24,8 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
     Args = args,
     ContentRootPath = AppContext.BaseDirectory
 });
+
+builder.Services.AddPetraTelemetry(builder.Configuration, "petra-processing-functions");
 
 if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("APPLICATIONINSIGHTS_CONNECTION_STRING")))
 {

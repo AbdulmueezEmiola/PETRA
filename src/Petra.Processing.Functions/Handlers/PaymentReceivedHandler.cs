@@ -180,6 +180,7 @@ public sealed class PaymentReceivedHandler(
             Topic = topic,
             Key = paymentId.ToString(),
             Payload = JsonSerializer.Serialize(envelope, Json),
+            TraceContext = System.Diagnostics.Activity.Current?.Id,
             OccurredAt = envelope.OccurredAt,
             PublishedAt = null,
         });

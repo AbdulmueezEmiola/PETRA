@@ -16,6 +16,7 @@ import os
 
 from confluent_kafka import Consumer
 from langgraph.types import Command
+from opentelemetry.propagate import extract
 
 from petra_assistant.telemetry.otel import get_tracer
 
@@ -68,10 +69,15 @@ async def _resume_loop(graph) -> None:
                 # already finalized - nothing paused here to resume.
                 continue
 
-            # Not covered by FastAPIInstrumentor (there's no inbound HTTP request
-            # here), so this is its own trace root rather than a child span.
+            # The exception.resolved event carries the approval decision's
+            # traceparent header (written by ApprovalService -> outbox ->
+            # OutboxPublisher -> KafkaProducer). Extracting it links this span
+            # to that trace instead of rooting a fresh one.
+            headers = {key: value.decode("utf-8") for key, value in (msg.headers() or []) if value is not None}
+            parent_context = extract(headers)
+
             with get_tracer().start_as_current_span(
-                "agent.resume", attributes={"exception_id": exception_id}
+                "agent.resume", context=parent_context, attributes={"exception_id": exception_id}
             ):
                 try:
                     await graph.ainvoke(

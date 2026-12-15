@@ -5,12 +5,15 @@ using Microsoft.EntityFrameworkCore;
 using Petra.Infrastructure.Messaging;
 using Petra.Infrastructure.Persistence;
 using Petra.Infrastructure.Queue;
+using Petra.Infrastructure.Telemetry;
 using Petra.Operations.Api.Approvals;
 using Petra.Operations.Api.Auth;
 using Petra.Operations.Api.Exceptions;
 using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddPetraTelemetry(builder.Configuration, "petra-operations-api");
 
 // Add services to the container.
 

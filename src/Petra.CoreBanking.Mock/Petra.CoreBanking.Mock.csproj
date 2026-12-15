@@ -6,4 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Petra.Infrastructure\Petra.Infrastructure.csproj" />
+  </ItemGroup>
+
 </Project>

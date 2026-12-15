@@ -98,6 +98,7 @@ public sealed class FilesController(
                     Topic = EventTypes.PaymentReceived,
                     Key = paymentId.ToString(),
                     Payload = JsonSerializer.Serialize(envelope, JsonOptions),
+                    TraceContext = System.Diagnostics.Activity.Current?.Id,
                     OccurredAt = envelope.OccurredAt,
                     PublishedAt = null,
                 });

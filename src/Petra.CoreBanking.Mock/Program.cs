@@ -1,7 +1,11 @@
 using System.Collections.Concurrent;
 using System.Xml.Linq;
+using Petra.Infrastructure.Telemetry;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddPetraTelemetry(builder.Configuration, "petra-corebanking-mock");
+
 var app = builder.Build();
 
 // In-memory idempotency store: idempotencyKey -> postedAt

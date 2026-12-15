@@ -5,11 +5,12 @@ OTLP/HTTP to the local Jaeger container (docker compose service `jaeger`,
 UI at localhost:16686) so spans are actually visible, not just produced
 with nowhere to go.
 
-Deliberately scoped to the agent's own execution, not a cross-service trace:
-the .NET side has no local OTel export today (its one OpenTelemetry package
-reference is gated behind APPLICATIONINSIGHTS_CONNECTION_STRING, which is
-never set locally), and propagating trace context through Kafka headers
-across all four .NET services is materially bigger work for a later pass.
+All five .NET services now also export OTLP/HTTP traces to the same Jaeger
+container (Petra.Infrastructure's OtelSetup.AddPetraTelemetry), and the
+outbox -> Kafka header -> consumer chain propagates a real W3C traceparent
+across process boundaries. kafka_resume.py extracts that header from the
+exception.resolved event and links its agent.resume span to the approval
+decision's trace instead of rooting a fresh one.
 """
 
 from __future__ import annotations

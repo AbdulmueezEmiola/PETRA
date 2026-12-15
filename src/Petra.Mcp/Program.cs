@@ -2,11 +2,14 @@ using Microsoft.EntityFrameworkCore;
 using ModelContextProtocol.AspNetCore;
 using Petra.Infrastructure.Persistence;
 using Petra.Infrastructure.Queue;
+using Petra.Infrastructure.Telemetry;
 using Petra.Mcp.Exceptions;
 using Petra.Mcp.SemanticMemory;
 using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddPetraTelemetry(builder.Configuration, "petra-mcp");
 
 builder.Services.AddDbContext<PetraDbContext>(o =>
     o.UseSqlServer(builder.Configuration.GetConnectionString("Petra")));

@@ -138,6 +138,7 @@ public sealed class ApprovalService(PetraDbContext db, TimeProvider clock) : IAp
             Topic = EventTypes.ExceptionResolved,
             Key = payment.PaymentId.ToString(),
             Payload = JsonSerializer.Serialize(envelope, Json),
+            TraceContext = System.Diagnostics.Activity.Current?.Id,
             OccurredAt = decidedAt,
             PublishedAt = null,
         });

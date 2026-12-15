@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Petra.Contracts.Events;
 using Petra.Infrastructure.CoreBanking;
+using Petra.Infrastructure.Messaging;
 
 namespace Petra.Processing.Functions;
 
@@ -36,6 +37,8 @@ public sealed class CoreBankingPosterHost(
                 consumer.Commit(result);
                 continue;
             }
+
+            using var activity = KafkaTraceContext.StartConsumerActivity(result.Topic, result.Message.Headers);
 
             await using var scope = services.CreateAsyncScope();
             var client = scope.ServiceProvider.GetRequiredService<ICoreBankingClient>();

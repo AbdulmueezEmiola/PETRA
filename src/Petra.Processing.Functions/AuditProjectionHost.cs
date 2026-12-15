@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Petra.Contracts.Events;
 using Petra.Infrastructure.Audit;
+using Petra.Infrastructure.Messaging;
 
 namespace Petra.Processing.Functions;
 
@@ -36,6 +37,8 @@ public sealed class AuditProjectionHost(
             catch (OperationCanceledException) { break; }
             catch (ConsumeException ex) { logger.LogError(ex, "Consume failed"); continue; }
             if (result is null) continue;
+
+            using var activity = KafkaTraceContext.StartConsumerActivity(result.Topic, result.Message.Headers);
 
             EventEnvelope<JsonElement>? envelope;
             try
