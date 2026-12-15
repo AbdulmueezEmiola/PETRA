@@ -3,6 +3,7 @@ using Azure.Monitor.OpenTelemetry.Exporter;
 using Confluent.Kafka;
 using Microsoft.Azure.Cosmos;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Petra.Contracts.Events;
@@ -72,9 +73,14 @@ builder.Services.AddSingleton(_ =>
 builder.Services.AddSingleton(sp =>
 {
     var client = sp.GetRequiredService<CosmosClient>();
-    return client.GetContainer(
-        builder.Configuration["Cosmos:Database"],
-        builder.Configuration["Cosmos:Container"]);
+    var databaseName = builder.Configuration["Cosmos:Database"] ?? "";
+    var containerName = builder.Configuration["Cosmos:Container"] ?? "";
+    if (builder.Configuration.GetValue<bool>("Cosmos:AutoCreate"))
+    {
+        var database = client.CreateDatabaseIfNotExistsAsync(databaseName).GetAwaiter().GetResult().Database;
+        return database.CreateContainerIfNotExistsAsync(containerName, "/paymentId").GetAwaiter().GetResult().Container;
+    }
+    return client.GetContainer(databaseName, containerName);
 });
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
     ConnectionMultiplexer.Connect(builder.Configuration["Redis:ConnectionString"] ?? ""));

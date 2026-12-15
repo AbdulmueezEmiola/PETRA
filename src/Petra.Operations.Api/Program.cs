@@ -55,9 +55,14 @@ builder.Services.AddSingleton(_ =>
 builder.Services.AddSingleton(sp =>
 {
     var client = sp.GetRequiredService<CosmosClient>();
-    return client.GetContainer(
-        builder.Configuration["Cosmos:Database"] ?? "",
-        builder.Configuration["Cosmos:Container"] ?? "");
+    var databaseName = builder.Configuration["Cosmos:Database"] ?? "";
+    var containerName = builder.Configuration["Cosmos:Container"] ?? "";
+    if (builder.Configuration.GetValue<bool>("Cosmos:AutoCreate"))
+    {
+        var database = client.CreateDatabaseIfNotExistsAsync(databaseName).GetAwaiter().GetResult().Database;
+        return database.CreateContainerIfNotExistsAsync(containerName, "/paymentId").GetAwaiter().GetResult().Container;
+    }
+    return client.GetContainer(databaseName, containerName);
 });
 builder.Services.AddScoped<IExceptionDetailService, ExceptionDetailService>();
 builder.Services.AddScoped<IExceptionQueryService, ExceptionQueryService>();
