@@ -4,13 +4,19 @@ import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi, type Mocked } from 'vitest';
 import { DetailPageComponent } from './detail-page.component';
 import { OperationsApiService } from '../../core/api/operations-api.service';
+import { TriageApiService } from '../../core/api/triage-api.service';
 import { ExceptionDetail } from '../../core/api/models';
 
 describe('DetailPageComponent', () => {
   function setup(api: Mocked<OperationsApiService>, id = 'e1') {
+    const triageStub = { getTriageStatus: vi.fn(() => of({ status: 'in_progress' as const })) };
     TestBed.configureTestingModule({
       imports: [DetailPageComponent],
-      providers: [provideRouter([]), { provide: OperationsApiService, useValue: api }],
+      providers: [
+        provideRouter([]),
+        { provide: OperationsApiService, useValue: api },
+        { provide: TriageApiService, useValue: triageStub },
+      ],
     });
     const fixture = TestBed.createComponent(DetailPageComponent);
     fixture.componentRef.setInput('id', id);
@@ -40,13 +46,13 @@ describe('DetailPageComponent', () => {
   };
 
   it('shows the loading state before the API responds', () => {
-    const apiStub = { getException: vi.fn(() => of(detail)), getTimeline: vi.fn(() => of([])) };
+    const apiStub = { getException: vi.fn(() => of(detail)), getTimeline: vi.fn(() => of([])), getApprovalRequest: vi.fn(() => of(null)) };
     const fixture = setup(apiStub as unknown as Mocked<OperationsApiService>);
     expect(fixture.nativeElement.textContent).toContain('Loading exception');
   });
 
   it('shows the full (unmasked) creditor IBAN once loaded', async () => {
-    const apiStub = { getException: vi.fn(() => of(detail)), getTimeline: vi.fn(() => of([])) };
+    const apiStub = { getException: vi.fn(() => of(detail)), getTimeline: vi.fn(() => of([])), getApprovalRequest: vi.fn(() => of(null)) };
     const fixture = setup(apiStub as unknown as Mocked<OperationsApiService>);
     await fixture.componentInstance.vm.load('e1');
     fixture.detectChanges();
@@ -57,6 +63,7 @@ describe('DetailPageComponent', () => {
     const apiStub = {
       getException: vi.fn(() => throwError(() => new Error('boom'))),
       getTimeline: vi.fn(() => of([])),
+      getApprovalRequest: vi.fn(() => of(null)),
     };
     const fixture = setup(apiStub as unknown as Mocked<OperationsApiService>);
     await fixture.componentInstance.vm.load('e1');

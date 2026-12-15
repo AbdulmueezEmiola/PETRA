@@ -46,7 +46,7 @@ public sealed class ExceptionQueueTests(OperationsReadFixture fx) : IAsyncLifeti
         await _queue.EnqueueAsync(newHigh, CancellationToken.None);
 
         var service = NewService();
-        var result = await service.ListAsync(null, null, page: 0, pageSize: 10, CancellationToken.None);
+        var result = await service.ListAsync(null, null, fileId: null, page: 0, pageSize: 10, CancellationToken.None);
 
         Assert.Equal(2, result.Items.Count);
         Assert.Equal("IBAN_CHECKSUM", result.Items[0].RuleCode);   // High first
@@ -62,7 +62,7 @@ public sealed class ExceptionQueueTests(OperationsReadFixture fx) : IAsyncLifeti
                 CancellationToken.None);
 
         var service = NewService();
-        var result = await service.ListAsync(null, null, page: 0, pageSize: 2, CancellationToken.None);
+        var result = await service.ListAsync(null, null, fileId: null, page: 0, pageSize: 2, CancellationToken.None);
 
         Assert.Equal(2, result.Items.Count);   // the page
         Assert.Equal(5, result.Total);          // the queue's size
@@ -75,7 +75,7 @@ public sealed class ExceptionQueueTests(OperationsReadFixture fx) : IAsyncLifeti
         await SeedSqlExceptionAsync("VALUE_DATE", "Medium", "2026-12-06T00:00:00Z", "INV-2", "DE89370400440532013000");
 
         var service = NewService();
-        var result = await service.ListAsync(status: null, severity: "High", page: 0, pageSize: 10, CancellationToken.None);
+        var result = await service.ListAsync(status: null, severity: "High", fileId: null, page: 0, pageSize: 10, CancellationToken.None);
 
         Assert.Single(result.Items);
         Assert.Equal("IBAN_CHECKSUM", result.Items[0].RuleCode);
@@ -93,10 +93,26 @@ public sealed class ExceptionQueueTests(OperationsReadFixture fx) : IAsyncLifeti
         await _db.SaveChangesAsync();
 
         var service = NewService();
-        var result = await service.ListAsync(status: "Resolved", severity: null, page: 0, pageSize: 10, CancellationToken.None);
+        var result = await service.ListAsync(status: "Resolved", severity: null, fileId: null, page: 0, pageSize: 10, CancellationToken.None);
 
         Assert.Single(result.Items);
         Assert.Equal("Resolved", result.Items[0].Status);
+    }
+
+    [Fact]
+    public async Task FileId_filter_returns_only_exceptions_from_that_file()
+    {
+        var firstFileId = await SeedSqlExceptionAsync(
+            "CURRENCY", "Medium", "2026-12-06T00:00:00Z", "INV-1", "DE89370400440532013000");
+        await SeedSqlExceptionAsync(
+            "IBAN_CHECKSUM", "High", "2026-12-06T00:00:00Z", "INV-2", "DE89370400440532013000");
+
+        var service = NewService();
+        var result = await service.ListAsync(null, null, fileId: firstFileId, page: 0, pageSize: 10, CancellationToken.None);
+
+        Assert.Single(result.Items);
+        Assert.Equal("CURRENCY", result.Items[0].RuleCode);
+        Assert.Equal(1, result.Total);
     }
 
     [Fact]
@@ -106,8 +122,8 @@ public sealed class ExceptionQueueTests(OperationsReadFixture fx) : IAsyncLifeti
             await SeedSqlExceptionAsync("IBAN_CHECKSUM", "High", $"2026-12-0{i + 1}T00:00:00Z", $"INV-{i}", "DE89370400440532013000");
 
         var service = NewService();
-        var page0 = await service.ListAsync(null, "High", page: 0, pageSize: 2, CancellationToken.None);
-        var page1 = await service.ListAsync(null, "High", page: 1, pageSize: 2, CancellationToken.None);
+        var page0 = await service.ListAsync(null, "High", fileId: null, page: 0, pageSize: 2, CancellationToken.None);
+        var page1 = await service.ListAsync(null, "High", fileId: null, page: 1, pageSize: 2, CancellationToken.None);
 
         Assert.Equal(2, page0.Items.Count);
         Assert.Equal(2, page1.Items.Count);
@@ -121,7 +137,7 @@ public sealed class ExceptionQueueTests(OperationsReadFixture fx) : IAsyncLifeti
         await SeedSqlExceptionAsync("IBAN_CHECKSUM", "High", "2026-12-06T00:00:00Z", "INV-1", "DE89370400440532013000");
 
         var service = NewService();
-        var result = await service.ListAsync(null, "High", page: 0, pageSize: 10, CancellationToken.None);
+        var result = await service.ListAsync(null, "High", fileId: null, page: 0, pageSize: 10, CancellationToken.None);
 
         var masked = result.Items[0].CreditorIbanMasked;
         Assert.StartsWith("DE89", masked);
@@ -138,7 +154,7 @@ public sealed class ExceptionQueueTests(OperationsReadFixture fx) : IAsyncLifeti
         // The queue is empty (cleared in InitializeAsync); the unfiltered first page
         // should fall through to SQL and return the seeded exception.
         var service = NewService();
-        var result = await service.ListAsync(null, null, page: 0, pageSize: 10, CancellationToken.None);
+        var result = await service.ListAsync(null, null, fileId: null, page: 0, pageSize: 10, CancellationToken.None);
 
         Assert.Single(result.Items);
         Assert.Equal("IBAN_CHECKSUM", result.Items[0].RuleCode);
@@ -155,7 +171,7 @@ public sealed class ExceptionQueueTests(OperationsReadFixture fx) : IAsyncLifeti
         CreditorIbanMasked: "DE89************3000",
         RaisedAt: DateTimeOffset.Parse(raisedAt));
 
-    private async Task SeedSqlExceptionAsync(
+    private async Task<Guid> SeedSqlExceptionAsync(
         string ruleCode, string severity, string raisedAt, string endToEndId, string creditorIban)
     {
         var paymentId = Guid.NewGuid();
@@ -193,6 +209,7 @@ public sealed class ExceptionQueueTests(OperationsReadFixture fx) : IAsyncLifeti
             RaisedAt = DateTimeOffset.Parse(raisedAt),
         });
         await _db.SaveChangesAsync();
+        return fileId;
     }
 
     private async Task ClearQueueAsync()

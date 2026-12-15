@@ -8,4 +8,6 @@ public interface IApprovalService
     Task<DecideApprovalResult> DecideAsync(
         Guid approvalRequestId, string decision, string? reason,
         string decidedBy, string idempotencyKey, CancellationToken ct);
+
+    Task<ApprovalRequestDetail?> GetByExceptionAsync(Guid exceptionId, CancellationToken ct);
 }

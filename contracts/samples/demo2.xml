@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PaymentFile xmlns="urn:petra:payments:v1" fileId="F-0002" clientId="ACME">
+  <Payment>
+    <!-- CURRENCY only: seeded amount for INV-1001, valid IBAN, disallowed currency -->
+    <EndToEndId>INV-1001</EndToEndId>
+    <DebtorIban>GB82WEST12345698765432</DebtorIban>
+    <CreditorIban>DE89370400440532013000</CreditorIban>
+    <Amount currency="JPY">1250.00</Amount>
+    <ValueDate>2026-12-25</ValueDate>
+  </Payment>
+  <Payment>
+    <!-- IBAN_CHECKSUM only: seeded amount for INV-1002, bad checksum -->
+    <EndToEndId>INV-1002</EndToEndId>
+    <DebtorIban>GB82WEST12345698765432</DebtorIban>
+    <CreditorIban>DE00370400440532013000</CreditorIban>
+    <Amount currency="EUR">980.50</Amount>
+    <ValueDate>2026-12-25</ValueDate>
+  </Payment>
+  <Payment>
+    <!-- clears cleanly; sets up the DUPLICATE below -->
+    <EndToEndId>INV-1001</EndToEndId>
+    <DebtorIban>GB82WEST12345698765432</DebtorIban>
+    <CreditorIban>DE89370400440532013000</CreditorIban>
+    <Amount currency="EUR">1250.00</Amount>
+    <ValueDate>2026-12-25</ValueDate>
+  </Payment>
+  <Payment>
+    <!-- DUPLICATE only: exact clone of the payment above -->
+    <EndToEndId>INV-1001</EndToEndId>
+    <DebtorIban>GB82WEST12345698765432</DebtorIban>
+    <CreditorIban>DE89370400440532013000</CreditorIban>
+    <Amount currency="EUR">1250.00</Amount>
+    <ValueDate>2026-12-25</ValueDate>
+  </Payment>
+  <Payment>
+    <!-- VALUE_DATE only: seeded amount for INV-1002, valid IBAN, date far in the past -->
+    <EndToEndId>INV-1002</EndToEndId>
+    <DebtorIban>GB82WEST12345698765432</DebtorIban>
+    <CreditorIban>DE89370400440532013000</CreditorIban>
+    <Amount currency="EUR">980.50</Amount>
+    <ValueDate>2020-01-01</ValueDate>
+  </Payment>
+  <Payment>
+    <!-- AMOUNT_LIMIT + RECON_MISMATCH: amount > 10,000 can never match a seeded row -->
+    <EndToEndId>INV-3001</EndToEndId>
+    <DebtorIban>GB82WEST12345698765432</DebtorIban>
+    <CreditorIban>DE12500105170648489890</CreditorIban>
+    <Amount currency="EUR">15000.00</Amount>
+    <ValueDate>2026-12-25</ValueDate>
+  </Payment>
+  <Payment>
+    <!-- RECON_MISMATCH only: unseeded EndToEndId, otherwise unremarkable -->
+    <EndToEndId>INV-3002</EndToEndId>
+    <DebtorIban>GB82WEST12345698765432</DebtorIban>
+    <CreditorIban>GB29NWBK60161331926819</CreditorIban>
+    <Amount currency="EUR">500.00</Amount>
+    <ValueDate>2026-12-25</ValueDate>
+  </Payment>
+</PaymentFile>

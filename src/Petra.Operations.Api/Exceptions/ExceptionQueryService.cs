@@ -11,6 +11,7 @@ public sealed class ExceptionQueryService(
     public async Task<PagedResult<ExceptionSummary>> ListAsync(
         string? status,
         string? severity,
+        Guid? fileId,
         int page,
         int pageSize,
         CancellationToken ct)
@@ -19,7 +20,7 @@ public sealed class ExceptionQueryService(
         page = Math.Max(page, 0);
 
         // Fast path: no filters, first page — read the Redis ranking.
-        if (status is null && severity is null && page == 0)
+        if (status is null && severity is null && fileId is null && page == 0)
         {
             var entries = await queue.ListAsync(0, pageSize, ct);
             if (entries.Count > 0)
@@ -36,7 +37,8 @@ public sealed class ExceptionQueryService(
         var query = db.Set<Petra.Infrastructure.Persistence.Entities.ExceptionEntity>()
             .AsNoTracking()
             .Where(e => status == null || e.Status == status)
-            .Where(e => severity == null || e.Severity == severity);
+            .Where(e => severity == null || e.Severity == severity)
+            .Where(e => fileId == null || db.Payments.Any(p => p.PaymentId == e.PaymentId && p.FileId == fileId));
 
         var total = await query.CountAsync(ct);
 

@@ -1,0 +1,43 @@
+.dev-identity-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1.5rem;
+  background: #fff8e1;
+  border-bottom: 1px solid #e0c972;
+  font-size: 0.85rem;
+
+  &__nav {
+    display: flex;
+    gap: 1rem;
+    margin-right: 1rem;
+
+    a {
+      color: #4a3a00;
+      text-decoration: none;
+      font-weight: 600;
+
+      &.active {
+        text-decoration: underline;
+      }
+
+      &:focus-visible {
+        outline: 2px solid #0b5cad;
+        outline-offset: 2px;
+      }
+    }
+  }
+
+  label {
+    font-weight: 600;
+  }
+
+  select {
+    padding: 0.2rem 0.4rem;
+  }
+
+  &__note {
+    color: #6b5b00;
+    margin-left: auto;
+  }
+}

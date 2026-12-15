@@ -196,6 +196,35 @@ public sealed class ApprovalsTests : IAsyncLifetime
         Assert.Single(statuses, s => s != HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task GetApprovalRequest_none_yet_returns_404()
+    {
+        var (exceptionId, _) = await SeedExceptionAsync();
+        using var client = OperatorClient("abdul");
+
+        var response = await client.GetAsync($"/api/exceptions/{exceptionId}/approval-request");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetApprovalRequest_after_a_decision_reflects_it()
+    {
+        var (exceptionId, _) = await SeedExceptionAsync();
+        var requestId = await RequestApprovalAsync(exceptionId, requestedBy: "abdul");
+        using var approver = ApproverClient("sarah");
+        await DecideAsync(approver, requestId, "Approve", Guid.NewGuid().ToString());
+        using var client = OperatorClient("abdul");
+
+        var response = await client.GetAsync($"/api/exceptions/{exceptionId}/approval-request");
+        var body = await response.Content.ReadFromJsonAsync<FetchedApprovalRequest>();
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(requestId, body!.ApprovalRequestId);
+        Assert.Equal("Approved", body.Status);
+        Assert.Equal("sarah", body.DecidedBy);
+    }
+
     private async Task<Guid> RequestApprovalAsync(Guid exceptionId, string requestedBy = "abdul")
     {
         using var client = OperatorClient(requestedBy);
@@ -268,4 +297,6 @@ public sealed class ApprovalsTests : IAsyncLifetime
     }
 
     private sealed record CreatedApprovalRequest(Guid ApprovalRequestId);
+
+    private sealed record FetchedApprovalRequest(Guid ApprovalRequestId, string Status, string? DecidedBy);
 }

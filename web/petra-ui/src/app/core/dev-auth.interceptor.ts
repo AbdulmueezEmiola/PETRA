@@ -1,13 +1,14 @@
 import { HttpInterceptorFn } from '@angular/common/http';
+import { inject } from '@angular/core';
+import { DevIdentityService } from './dev-identity.service';
 
 export const devAuthInterceptor: HttpInterceptorFn = (req, next) => {
-  const user = 'abdul'; // Sprint 4: the dev user; Sprint 5: the Entra ID token
-  const role = 'Operator'; // Sprint 4: the dev role; Sprint 5: the token's role claim
+  const identity = inject(DevIdentityService).current(); // Sprint 5: the Entra ID token
 
   const authed = req.clone({
     setHeaders: {
-      'X-Dev-User': user,
-      'X-Dev-Role': role,
+      'X-Dev-User': identity.user,
+      'X-Dev-Role': identity.role,
     },
   });
   return next(authed);

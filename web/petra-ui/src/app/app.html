@@ -1,3 +1,21 @@
+<header class="dev-identity-bar">
+  <nav class="dev-identity-bar__nav">
+    <a routerLink="/queue" routerLinkActive="active">Queue</a>
+    <a routerLink="/demo" routerLinkActive="active">Demo</a>
+  </nav>
+  <label for="dev-identity-select">Acting as</label>
+  <select
+    id="dev-identity-select"
+    [value]="identity.current().user"
+    (change)="onIdentityChange($event)"
+  >
+    @for (persona of identity.personas; track persona.user) {
+      <option [value]="persona.user">{{ persona.user }} ({{ persona.role }})</option>
+    }
+  </select>
+  <span class="dev-identity-bar__note">dev-only stand-in for sign-in</span>
+</header>
+
 <main>
   <router-outlet />
 </main>

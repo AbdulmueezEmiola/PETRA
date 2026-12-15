@@ -1,7 +1,13 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable } from 'rxjs';
-import { ExceptionDetail, ExceptionSummary, PagedResult, TimelineEvent } from './models';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { Observable, catchError, of, throwError } from 'rxjs';
+import {
+  ApprovalRequest,
+  ExceptionDetail,
+  ExceptionSummary,
+  PagedResult,
+  TimelineEvent,
+} from './models';
 
 @Injectable({ providedIn: 'root' })
 export class OperationsApiService {
@@ -11,12 +17,14 @@ export class OperationsApiService {
   listExceptions(filter: {
     status?: string;
     severity?: string;
+    fileId?: string;
     page?: number;
     pageSize?: number;
   }): Observable<PagedResult<ExceptionSummary>> {
     let params = new HttpParams();
     if (filter.status) params = params.set('status', filter.status);
     if (filter.severity) params = params.set('severity', filter.severity);
+    if (filter.fileId) params = params.set('fileId', filter.fileId);
     params = params.set('page', String(filter.page ?? 0));
     params = params.set('pageSize', String(filter.pageSize ?? 20));
     return this.http.get<PagedResult<ExceptionSummary>>(`${this.baseUrl}/exceptions`, { params });
@@ -28,5 +36,35 @@ export class OperationsApiService {
 
   getTimeline(id: string): Observable<TimelineEvent[]> {
     return this.http.get<TimelineEvent[]>(`${this.baseUrl}/exceptions/${id}/timeline`);
+  }
+
+  /** null when the exception has no approval request yet (404) - a normal, expected state. */
+  getApprovalRequest(exceptionId: string): Observable<ApprovalRequest | null> {
+    return this.http
+      .get<ApprovalRequest>(`${this.baseUrl}/exceptions/${exceptionId}/approval-request`)
+      .pipe(
+        catchError((err: HttpErrorResponse) =>
+          err.status === 404 ? of(null) : throwError(() => err),
+        ),
+      );
+  }
+
+  requestApproval(exceptionId: string): Observable<ApprovalRequest> {
+    return this.http.post<ApprovalRequest>(
+      `${this.baseUrl}/exceptions/${exceptionId}/approval-requests`,
+      null,
+    );
+  }
+
+  decideApproval(
+    approvalRequestId: string,
+    decision: 'Approve' | 'Reject',
+    reason: string | null,
+  ): Observable<ApprovalRequest> {
+    return this.http.post<ApprovalRequest>(
+      `${this.baseUrl}/approvals/${approvalRequestId}/decision`,
+      { decision, reason },
+      { headers: { 'Idempotency-Key': crypto.randomUUID() } },
+    );
   }
 }

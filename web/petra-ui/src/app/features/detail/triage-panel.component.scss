@@ -1,0 +1,71 @@
+.triage-panel {
+  margin-top: 2rem;
+  padding: 1.25rem;
+  border: 1px solid #d0d7de;
+  border-radius: 0.5rem;
+  background: #f8fafc;
+
+  h2 {
+    margin-top: 0;
+  }
+
+  &__error {
+    color: #b42318;
+    font-weight: 600;
+  }
+
+  &__empty {
+    color: #57606a;
+  }
+
+  &__summary {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.25rem 1rem;
+    margin: 1rem 0;
+
+    dt {
+      font-weight: 600;
+      color: #57606a;
+    }
+  }
+
+  &__action {
+    text-transform: uppercase;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+  }
+
+  &__rationale {
+    white-space: pre-wrap;
+  }
+
+  &__escalated {
+    padding: 0.5rem 0.75rem;
+    background: #fff3cd;
+    border: 1px solid #e0c972;
+    border-radius: 0.25rem;
+  }
+
+  &__flagged {
+    color: #b42318;
+  }
+
+  &__decision-actions {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+
+  &__finalized {
+    font-size: 1.05rem;
+  }
+
+  textarea {
+    display: block;
+    width: 100%;
+    max-width: 32rem;
+    min-height: 3rem;
+    margin: 0.25rem 0;
+  }
+}

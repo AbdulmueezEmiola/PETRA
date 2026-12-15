@@ -1,0 +1,138 @@
+.demo {
+  padding: 1.5rem;
+  max-width: 72rem;
+  margin: 0 auto;
+
+  &__header {
+    margin-bottom: 1.5rem;
+  }
+
+  &__intro {
+    color: #555;
+  }
+
+  &__picker {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 1rem;
+    margin-bottom: 1rem;
+    background: #f8fafc;
+    border: 1px solid #e0e0e0;
+    border-radius: 4px;
+
+    select {
+      padding: 0.375rem 0.5rem;
+      font-size: 1rem;
+      border: 1px solid #767676;
+      border-radius: 4px;
+      background: #fff;
+      color: #1a1a1a;
+
+      &:focus-visible {
+        outline: 2px solid #0b5cad;
+        outline-offset: 2px;
+      }
+    }
+  }
+
+  &__expectation {
+    margin: 0;
+    font-size: 0.875rem;
+    color: #555;
+  }
+
+  &__preview {
+    margin-bottom: 1rem;
+
+    pre {
+      max-height: 20rem;
+      overflow: auto;
+      padding: 0.75rem;
+      font-family: ui-monospace, monospace;
+      font-size: 0.8125rem;
+      background: #1a1a1a;
+      color: #e0e0e0;
+      border-radius: 4px;
+    }
+  }
+
+  &__error {
+    padding: 1rem;
+    margin-bottom: 1rem;
+    background: #fdecea;
+    border: 1px solid #b3261e;
+    border-radius: 4px;
+    color: #611a15;
+  }
+
+  &__status {
+    padding: 0.5rem 0.75rem;
+    margin-bottom: 1rem;
+    color: #555;
+  }
+
+  &__results {
+    padding: 1rem;
+    border: 1px solid #e0e0e0;
+    border-radius: 4px;
+
+    dl {
+      display: grid;
+      grid-template-columns: auto auto auto auto;
+      gap: 0.25rem 1.5rem;
+    }
+
+    dt {
+      font-weight: 600;
+      color: #555;
+    }
+
+    dd {
+      margin: 0;
+    }
+  }
+
+  &__exceptions {
+    padding-left: 1.25rem;
+
+    a {
+      color: #0b5cad;
+      text-decoration: underline;
+
+      &:focus-visible {
+        outline: 2px solid #0b5cad;
+        outline-offset: 2px;
+      }
+    }
+  }
+
+  button {
+    padding: 0.375rem 0.75rem;
+    border: 1px solid #767676;
+    border-radius: 4px;
+    background: #fff;
+    cursor: pointer;
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    &:focus-visible {
+      outline: 2px solid #0b5cad;
+      outline-offset: 2px;
+    }
+  }
+}
+
+@media (max-width: 640px) {
+  .demo {
+    padding: 1rem;
+
+    &__results dl {
+      grid-template-columns: auto auto;
+    }
+  }
+}

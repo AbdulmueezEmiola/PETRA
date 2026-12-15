@@ -1,0 +1,67 @@
+<section class="demo" aria-labelledby="demo-title">
+  <header class="demo__header">
+    <h1 id="demo-title">Generate a demo file</h1>
+    <p class="demo__intro">
+      Pick a scenario, generate the XML, upload it, and watch it land as exceptions - without
+      touching a terminal.
+    </p>
+  </header>
+
+  <div class="demo__picker">
+    <label for="scenario-select">Scenario</label>
+    <select id="scenario-select" [value]="vm.selectedScenarioId()" (change)="onScenarioChange($event)">
+      @for (scenario of vm.scenarios; track scenario.id) {
+        <option [value]="scenario.id">{{ scenario.label }}</option>
+      }
+    </select>
+    <p class="demo__expectation">{{ vm.selectedScenario().expectation }}</p>
+    <button type="button" (click)="vm.generate()" [disabled]="vm.busy()">Generate XML</button>
+  </div>
+
+  @if (vm.generatedXml()) {
+    <div class="demo__preview">
+      <h2>Generated file ({{ vm.generatedFileId() }})</h2>
+      <pre>{{ vm.generatedXml() }}</pre>
+      <button type="button" (click)="vm.upload()" [disabled]="vm.busy()">
+        {{ vm.uploading() ? 'Uploading…' : 'Upload' }}
+      </button>
+    </div>
+  }
+
+  @if (vm.error()) {
+    <div class="demo__error" role="alert">{{ vm.error() }}</div>
+  }
+
+  @if (vm.polling()) {
+    <div class="demo__status" role="status" aria-live="polite">Processing…</div>
+  }
+
+  @if (vm.fileStatus(); as status) {
+    <div class="demo__results">
+      <h2>Result: {{ status.status }}</h2>
+      <dl>
+        <dt>Payments</dt>
+        <dd>{{ status.paymentCount }}</dd>
+        <dt>Cleared</dt>
+        <dd>{{ status.clearedCount }}</dd>
+        <dt>Exceptions</dt>
+        <dd>{{ status.exceptionCount }}</dd>
+        <dt>Pending</dt>
+        <dd>{{ status.pendingCount }}</dd>
+      </dl>
+
+      @if (vm.resultingExceptions().length > 0) {
+        <h3>New exceptions</h3>
+        <ul class="demo__exceptions">
+          @for (item of vm.resultingExceptions(); track item.exceptionId) {
+            <li>
+              <a [routerLink]="['/exceptions', item.exceptionId]">
+                {{ item.ruleCode }} - {{ item.endToEndId }}
+              </a>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  }
+</section>

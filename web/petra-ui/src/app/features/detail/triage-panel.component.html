@@ -1,0 +1,123 @@
+<section class="triage-panel" aria-labelledby="triage-title">
+  <h2 id="triage-title">AI triage</h2>
+
+  @if (vm.error()) {
+    <p class="triage-panel__error" role="alert">{{ vm.error() }}</p>
+  }
+
+  @if (vm.loadingStatus()) {
+    <p>Loading triage status…</p>
+  } @else {
+    @let status = vm.triageStatus();
+
+    @if (!status) {
+      <p class="triage-panel__empty">No triage run yet for this exception.</p>
+      <button type="button" (click)="vm.runTriage()" [disabled]="vm.runningTriage()">
+        {{ vm.runningTriage() ? 'Running triage… this can take up to a minute' : 'Run AI triage' }}
+      </button>
+    } @else if (status.status === 'in_progress') {
+      <p>Triage is in progress…</p>
+      <button type="button" (click)="vm.refreshStatus()">Refresh</button>
+    } @else if (status.status === 'paused') {
+      @let pending = status.pending_approval;
+      @let rec = pending.recommendation;
+
+      <dl class="triage-panel__summary">
+        <dt>Severity</dt>
+        <dd>{{ pending.severity }}</dd>
+
+        <dt>Data-sensitive</dt>
+        <dd>{{ pending.data_sensitive ? 'Yes' : 'No' }}</dd>
+
+        <dt>Recommended action</dt>
+        <dd class="triage-panel__action">{{ rec.action }}</dd>
+
+        <dt>Confidence</dt>
+        <dd>{{ rec.confidence | number: '1.0-2' }}</dd>
+      </dl>
+
+      <p class="triage-panel__rationale">{{ rec.rationale }}</p>
+
+      @if (pending.escalated) {
+        <p class="triage-panel__escalated">
+          Escalated for review: the agent's own critique flagged low confidence or a policy
+          contradiction rather than silently guessing.
+          @if (pending.critique) {
+            <br />
+            {{ pending.critique.notes }}
+          }
+        </p>
+      }
+
+      <h3>Citations</h3>
+      @if (pending.citations_verified.length === 0) {
+        <p class="triage-panel__empty">No verified citations.</p>
+      } @else {
+        <ul>
+          @for (c of pending.citations_verified; track c.chunk_id) {
+            <li><strong>{{ c.doc_id }}</strong> ({{ c.chunk_id }}): "{{ c.quote }}"</li>
+          }
+        </ul>
+      }
+      @if (pending.citations_flagged.length > 0) {
+        <p class="triage-panel__flagged">
+          {{ pending.citations_flagged.length }} citation(s) could not be verified against
+          retrieved evidence and were stripped.
+        </p>
+      }
+
+      <h3>Human decision</h3>
+      @let approval = vm.approvalRequest();
+
+      @if (!approval) {
+        @if (identity.current().role === 'Operator') {
+          <button
+            type="button"
+            (click)="vm.requestApproval()"
+            [disabled]="vm.requestingApproval()"
+          >
+            Request approval
+          </button>
+        } @else {
+          <p class="triage-panel__empty">Switch to an Operator identity to request approval.</p>
+        }
+      } @else if (approval.status === 'Pending') {
+        <p>Requested by {{ approval.requestedBy }} at {{ approval.requestedAt | date: 'medium' }}.</p>
+        @if (identity.current().role === 'Approver') {
+          <label for="decision-reason">Reason (optional)</label>
+          <textarea
+            id="decision-reason"
+            [value]="decisionReason()"
+            (input)="onReasonInput($event)"
+          ></textarea>
+          <div class="triage-panel__decision-actions">
+            <button type="button" (click)="decide('Approve')" [disabled]="vm.decidingApproval()">
+              Approve
+            </button>
+            <button type="button" (click)="decide('Reject')" [disabled]="vm.decidingApproval()">
+              Reject
+            </button>
+          </div>
+        } @else {
+          <p class="triage-panel__empty">Switch to an Approver identity to decide.</p>
+        }
+      } @else {
+        <p>
+          {{ approval.status }} by {{ approval.decidedBy }} at
+          {{ approval.decidedAt | date: 'medium' }}
+          @if (approval.reason) {
+            — "{{ approval.reason }}"
+          }
+        </p>
+        <button type="button" (click)="vm.refreshStatus()">Refresh triage status</button>
+      }
+    } @else if (status.status === 'finalized') {
+      <p class="triage-panel__finalized">
+        Finalized: <strong>{{ status.final_status }}</strong>
+      </p>
+      @if (status.recommendation) {
+        <p>Recommended action was <strong>{{ status.recommendation.action }}</strong>.</p>
+      }
+    }
+  }
+</section>

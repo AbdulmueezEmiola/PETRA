@@ -5,6 +5,7 @@ public interface IExceptionQueryService
     Task<PagedResult<ExceptionSummary>> ListAsync(
         string? status,
         string? severity,
+        Guid? fileId,
         int page,
         int pageSize,
         CancellationToken ct);

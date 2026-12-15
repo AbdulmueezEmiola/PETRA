@@ -16,11 +16,12 @@ public sealed class ExceptionsController() : ControllerBase
         [FromServices] IExceptionQueryService service,
         [FromQuery] string? status,
         [FromQuery] string? severity,
+        [FromQuery] Guid? fileId,
         [FromQuery] int page = 0,
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default)
     {
-        var result = await service.ListAsync(status, severity, page, pageSize, ct);
+        var result = await service.ListAsync(status, severity, fileId, page, pageSize, ct);
         return Ok(result);
     }
 
@@ -62,5 +63,15 @@ public sealed class ExceptionsController() : ControllerBase
                 Problem(statusCode: 409, title: "Approval request already exists", detail: result.Detail),
             _ => Created($"/api/approvals/{result.Request!.ApprovalRequestId}", result.Request),
         };
+    }
+
+    [HttpGet("{id:guid}/approval-request")]
+    public async Task<IActionResult> GetApprovalRequest(
+        Guid id,
+        [FromServices] IApprovalService approvals,
+        CancellationToken ct)
+    {
+        var request = await approvals.GetByExceptionAsync(id, ct);
+        return request is null ? NotFound() : Ok(request);
     }
 }

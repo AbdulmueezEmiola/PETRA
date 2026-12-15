@@ -8,5 +8,15 @@
     "target": "http://localhost:5219",
     "secure": false,
     "changeOrigin": true
+  },
+  "/api/approvals": {
+    "target": "http://localhost:5219",
+    "secure": false,
+    "changeOrigin": true
+  },
+  "/triage": {
+    "target": "http://localhost:8000",
+    "secure": false,
+    "changeOrigin": true
   }
 }

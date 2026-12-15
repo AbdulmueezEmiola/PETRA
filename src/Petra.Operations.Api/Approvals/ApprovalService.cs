@@ -158,4 +158,17 @@ public sealed class ApprovalService(PetraDbContext db, TimeProvider clock) : IAp
 
     private static ApprovalDecided ToDecided(ApprovalRequestEntity r) =>
         new(r.ApprovalRequestId, r.ExceptionId, r.Status, r.DecidedBy, r.DecidedAt);
+
+    public async Task<ApprovalRequestDetail?> GetByExceptionAsync(Guid exceptionId, CancellationToken ct)
+    {
+        var request = await db.ApprovalRequests
+            .AsNoTracking()
+            .SingleOrDefaultAsync(r => r.ExceptionId == exceptionId, ct);
+
+        return request is null
+            ? null
+            : new ApprovalRequestDetail(
+                request.ApprovalRequestId, request.ExceptionId, request.PaymentId, request.Status,
+                request.RequestedBy, request.RequestedAt, request.DecidedBy, request.DecidedAt, request.Reason);
+    }
 }
