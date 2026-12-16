@@ -1,0 +1,72 @@
+// Runs tests/Petra.ContractTests against whatever's committed under
+// contracts/samples/ - a required, distinct-tool gate separate from Azure
+// Pipelines' own unit-test stage (see pipelines/azure-pipelines.yml and
+// pipelines/README.md for why there are two CI tools at all).
+//
+// No inbound webhook: this runs on a developer's own machine, not reachable
+// from GitHub. pollSCM is the zero-infrastructure way to trigger it anyway.
+// Jenkins and Azure Pipelines never talk to each other directly - both only
+// ever talk to GitHub. Jenkins posts its result as a commit status here;
+// Azure Pipelines reads it back (pipelines/scripts/wait-for-jenkins-status.sh).
+pipeline {
+    agent {
+        docker { image 'mcr.microsoft.com/dotnet/sdk:10.0' }
+    }
+
+    triggers {
+        pollSCM('H/2 * * * *')
+    }
+
+    environment {
+        GITHUB_TOKEN = credentials('github-status-token')
+        STATUS_CONTEXT = 'jenkins/xml-contract-tests'
+        REPO = 'AbdulmueezEmiola/PETRA'
+    }
+
+    stages {
+        stage('Ensure curl') {
+            steps {
+                sh 'which curl || (apt-get update -qq && apt-get install -y -qq curl)'
+            }
+        }
+
+        stage('Report pending') {
+            steps {
+                sh '''
+                    curl -sf -X POST \
+                      -H "Authorization: Bearer $GITHUB_TOKEN" \
+                      -H "Accept: application/vnd.github+json" \
+                      "https://api.github.com/repos/$REPO/statuses/$GIT_COMMIT" \
+                      -d "{\\"state\\":\\"pending\\",\\"context\\":\\"$STATUS_CONTEXT\\",\\"description\\":\\"Running XML contract tests\\"}"
+                '''
+            }
+        }
+
+        stage('XML contract tests') {
+            steps {
+                sh 'dotnet test tests/Petra.ContractTests --logger "console;verbosity=normal"'
+            }
+        }
+    }
+
+    post {
+        success {
+            sh '''
+                curl -sf -X POST \
+                  -H "Authorization: Bearer $GITHUB_TOKEN" \
+                  -H "Accept: application/vnd.github+json" \
+                  "https://api.github.com/repos/$REPO/statuses/$GIT_COMMIT" \
+                  -d "{\\"state\\":\\"success\\",\\"context\\":\\"$STATUS_CONTEXT\\",\\"description\\":\\"Sample files conform to the XSD\\"}"
+            '''
+        }
+        failure {
+            sh '''
+                curl -sf -X POST \
+                  -H "Authorization: Bearer $GITHUB_TOKEN" \
+                  -H "Accept: application/vnd.github+json" \
+                  "https://api.github.com/repos/$REPO/statuses/$GIT_COMMIT" \
+                  -d "{\\"state\\":\\"failure\\",\\"context\\":\\"$STATUS_CONTEXT\\",\\"description\\":\\"XML contract tests failed\\"}"
+            '''
+        }
+    }
+}

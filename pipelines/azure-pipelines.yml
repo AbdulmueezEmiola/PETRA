@@ -1,0 +1,148 @@
+trigger:
+  branches:
+    include:
+      - master
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  dotnetVersion: "10.0.x"
+  ghcrOwner: abdulmueezemiola
+  # The full commit SHA, not a short one - available as a predefined
+  # variable in every stage with no cross-stage propagation needed.
+  imageTag: $(Build.SourceVersion)
+
+stages:
+  # --- Security -------------------------------------------------------
+  - stage: Security
+    displayName: Security scans
+    jobs:
+      - job: Gitleaks
+        steps:
+          - checkout: self
+            fetchDepth: 0 # gitleaks scans history, not just the working tree
+          - script: |
+              docker run --rm -v "$(pwd)":/repo zricethezav/gitleaks:latest \
+                detect --source=/repo -v --redact --exit-code 1
+            displayName: "gitleaks: scan history for committed secrets"
+
+      - job: Semgrep
+        steps:
+          - checkout: self
+          - script: |
+              docker run --rm -v "$(pwd)":/src semgrep/semgrep semgrep scan \
+                --config p/security-audit --config p/secrets \
+                --config p/csharp --config p/python --config p/dockerfile \
+                --error /src
+            displayName: "Semgrep SAST"
+
+  # --- Build and test ---------------------------------------------------
+  - stage: BuildAndTest
+    displayName: Build and test
+    dependsOn: Security
+    jobs:
+      - job: DotNet
+        steps:
+          - checkout: self
+          - task: UseDotNet@2
+            inputs:
+              version: $(dotnetVersion)
+          - script: dotnet build --configuration Release
+            displayName: "dotnet build"
+          - script: |
+              dotnet test tests/Petra.UnitTests --configuration Release --logger trx
+              dotnet test tests/Petra.ContractTests --configuration Release --logger trx
+            displayName: "dotnet test (unit + contract)"
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: "VSTest"
+              testResultsFiles: "**/*.trx"
+
+      - job: AgentTests
+        steps:
+          - checkout: self
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: "3.12"
+          - script: |
+              pip install poetry
+              cd agents
+              poetry install
+              poetry run pytest tests/ -v
+            displayName: "agent pytest (smoke tests - evals need model API keys, not run here)"
+
+  # --- Jenkins gate -------------------------------------------------------
+  - stage: JenkinsContractGate
+    displayName: Jenkins XML contract tests (required gate)
+    dependsOn: BuildAndTest
+    jobs:
+      - job: WaitForJenkins
+        steps:
+          - checkout: self
+          - script: |
+              chmod +x pipelines/scripts/wait-for-jenkins-status.sh
+              pipelines/scripts/wait-for-jenkins-status.sh
+            displayName: "Poll GitHub for the Jenkins job result on this commit"
+            env:
+              GITHUB_TOKEN: $(GITHUB_STATUS_READ_TOKEN)
+              COMMIT_SHA: $(Build.SourceVersion)
+
+  # --- Build and push images --------------------------------------------
+  - stage: BuildAndPushImages
+    displayName: Build, scan, and push images
+    dependsOn: JenkinsContractGate
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'))
+    jobs:
+      - job: Images
+        steps:
+          - checkout: self
+          - script: echo "$(GHCR_PAT)" | docker login ghcr.io -u $(ghcrOwner) --password-stdin
+            displayName: "Log in to ghcr.io"
+          - script: |
+              set -euo pipefail
+
+              # Scoped to CRITICAL, with --ignore-unfixed: a real policy
+              # choice, not a cut corner - HIGH findings in base-image OS
+              # packages are common and would make this pipeline fail on
+              # almost every run for issues this project can't act on
+              # directly; CRITICAL-with-a-fix is the actionable bar.
+              build_scan_push () {
+                local dockerfile=$1 tag=$2 target=${3:-}
+                if [ -n "$target" ]; then
+                  docker build -f "$dockerfile" --target "$target" -t "$tag" .
+                else
+                  docker build -f "$dockerfile" -t "$tag" .
+                fi
+                docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+                  aquasec/trivy image --severity CRITICAL --exit-code 1 --ignore-unfixed "$tag"
+                docker push "$tag"
+              }
+
+              build_scan_push deploy/docker/Dockerfile.ingestion-api        "ghcr.io/$(ghcrOwner)/ingestion-api:$(imageTag)"
+              build_scan_push deploy/docker/Dockerfile.ingestion-api        "ghcr.io/$(ghcrOwner)/ingestion-api:migrate-$(imageTag)" migrate
+              build_scan_push deploy/docker/Dockerfile.operations-api       "ghcr.io/$(ghcrOwner)/operations-api:$(imageTag)"
+              build_scan_push deploy/docker/Dockerfile.mcp                  "ghcr.io/$(ghcrOwner)/mcp:$(imageTag)"
+              build_scan_push deploy/docker/Dockerfile.corebanking-mock     "ghcr.io/$(ghcrOwner)/corebanking-mock:$(imageTag)"
+              build_scan_push deploy/docker/Dockerfile.processing-functions "ghcr.io/$(ghcrOwner)/processing-functions:$(imageTag)"
+              build_scan_push deploy/docker/Dockerfile.agent                "ghcr.io/$(ghcrOwner)/agent:$(imageTag)"
+              build_scan_push deploy/docker/Dockerfile.web                  "ghcr.io/$(ghcrOwner)/web:$(imageTag)"
+            displayName: "docker build + trivy scan + push (7 images, 8 tags)"
+
+  # --- Update the GitOps repo -------------------------------------------
+  - stage: UpdateGitOps
+    displayName: Bump image tags in petra-gitops
+    dependsOn: BuildAndPushImages
+    jobs:
+      - job: BumpTags
+        steps:
+          - checkout: self
+          - script: |
+              chmod +x pipelines/scripts/bump-gitops-tags.sh
+              pipelines/scripts/bump-gitops-tags.sh
+            displayName: "Commit new image tags to petra-gitops (the change Argo CD reacts to)"
+            env:
+              GITOPS_PAT: $(GITOPS_PAT)
+              IMAGE_TAG: $(imageTag)
+              GHCR_OWNER: $(ghcrOwner)

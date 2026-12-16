@@ -1,0 +1,114 @@
+# CI/CD pipeline
+
+```
+push to master (AbdulmueezEmiola/PETRA)
+        |
+        +--> Azure Pipelines                      Jenkins (local, polls every ~2 min)
+        |      Security: gitleaks, Semgrep                |
+        |      Build & test: .NET + agent pytest           v
+        |      Jenkins gate: polls GitHub's commit   dotnet test tests/Petra.ContractTests
+        |      status API, waits for a result <----  posts pending/success/failure
+        |      Build/scan/push 7 images to ghcr.io    as a commit status on GitHub
+        |      Bump tags in petra-gitops
+        v
+  Argo CD (watching petra-gitops) syncs the new image tags into kind
+```
+
+Jenkins and Azure Pipelines never talk to each other directly - Jenkins runs
+on a developer's own machine, unreachable from a Microsoft-hosted Azure
+Pipelines agent in the cloud. Both only ever need to reach GitHub, so GitHub
+commit statuses are the handoff point in both directions.
+
+## Setting up Azure Pipelines
+
+1. In the Azure DevOps project (`ABDUL-PETRA`/`PETRA`), go to **Pipelines →
+   New pipeline → GitHub**, authorize the Azure Pipelines GitHub App against
+   `AbdulmueezEmiola/PETRA`, and point it at `pipelines/azure-pipelines.yml`
+   ("Existing Azure Pipelines YAML file").
+2. Add these as **secret** pipeline variables (Pipeline → Edit → Variables),
+   not plain variables, and not committed anywhere:
+
+   | Variable | What it is | Scopes needed |
+   |---|---|---|
+   | `GHCR_PAT` | a GitHub PAT for pushing images to `ghcr.io` | `write:packages`, `read:packages` |
+   | `GITHUB_STATUS_READ_TOKEN` | a GitHub PAT for reading the Jenkins commit status | none required for a public repo's statuses, but an authenticated request gets 5,000 req/hour instead of 60 - worth it given this polls every 15s |
+   | `GITOPS_PAT` | a GitHub PAT for pushing to `AbdulmueezEmiola/petra-gitops` | `repo` |
+
+   Classic PATs are simplest here; fine-grained PATs work too if scoped per-repo to `PETRA` and `petra-gitops` respectively.
+
+3. **Make the `ghcr.io` packages public** once the first push succeeds
+   (Package settings on github.com → Change visibility). `BuildAndPushImages`
+   switches `imagePullPolicy` from `Never` to `IfNotPresent` in
+   `petra-gitops` (see `scripts/bump-gitops-tags.sh`) - `kind` actually
+   pulls these now, and a private package needs an `imagePullSecret` on
+   every Deployment that a public package doesn't. Given this is a public
+   portfolio project with no sensitive content baked into the images
+   themselves, public is the simpler and more consistent choice; the
+   `imagePullSecret` route is the alternative if you'd rather keep them
+   private.
+
+## Setting up Jenkins
+
+Run it locally, with Docker access (it needs to run the `.NET SDK` image
+as its own build agent):
+
+```bash
+docker run -d --name jenkins \
+  -p 8080:8080 \
+  -v jenkins_home:/var/jenkins_home \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  jenkinsci/blueocean
+```
+
+1. Complete the Jenkins setup wizard (`http://localhost:8080`), install the
+   suggested plugins plus **Docker Pipeline** (lets `agent { docker {...} }`
+   work) and **Git**.
+2. **Credential**: Manage Jenkins → Credentials → add a "Secret text"
+   credential with ID `github-status-token`, holding a GitHub PAT with
+   `repo:status` scope (classic PAT - this is the one Jenkins itself uses
+   to *write* the commit status, separate from `GITHUB_STATUS_READ_TOKEN`
+   above, which only reads).
+3. **Job**: New Item → Pipeline. Under "Pipeline", choose "Pipeline script
+   from SCM", SCM: Git, repository URL
+   `https://github.com/AbdulmueezEmiola/PETRA.git`, script path
+   `pipelines/Jenkinsfile`. The `pollSCM('H/2 * * * *')` trigger inside the
+   Jenkinsfile itself handles polling - no webhook, no inbound connectivity
+   to your machine needed.
+
+## What each stage does
+
+- **Security** (`gitleaks`, `Semgrep`) - runs first, blocks everything else
+  on a hit.
+- **Build and test** - `dotnet build` + `Petra.UnitTests` + the new
+  `Petra.ContractTests` (schema-validates every file under
+  `contracts/samples/`), plus the agent's pytest smoke tests. Deliberately
+  not run here: `Petra.IntegrationTests` (needs Testcontainers - SQL,
+  Kafka, Cosmos, Azurite, Redis - more CI infrastructure than this phase
+  scopes in) and `agents/evals/` (needs real model API keys and costs
+  money per run - not something to spend on every push).
+- **Jenkins gate** - the required, distinct-tool stage from the Build
+  Guide's own checklist; polls for the result above.
+- **Build, scan, push** - 7 Dockerfiles, 8 tags (`Dockerfile.ingestion-api`
+  has both its normal and `migrate` targets), each scanned with Trivy
+  (`--severity CRITICAL --ignore-unfixed` - a deliberate bar: HIGH findings
+  in third-party base-image OS packages are common and not something this
+  project can act on directly, so CRITICAL-with-a-fix is the actionable
+  threshold) before being pushed.
+- **Update GitOps** - the actual deploy trigger: commits the new tags into
+  `petra-gitops`, which Argo CD is watching (see
+  `deploy/k8s/README.md`'s "Git source" section for why that's a separate
+  repo at all).
+
+## Local validation (no Azure DevOps account needed)
+
+```bash
+# YAML is well-formed
+python3 -c "import yaml; yaml.safe_load(open('pipelines/azure-pipelines.yml'))"
+
+# Scripts are syntactically valid
+bash -n pipelines/scripts/wait-for-jenkins-status.sh
+bash -n pipelines/scripts/bump-gitops-tags.sh
+
+# The contract tests the Jenkins stage runs
+dotnet test tests/Petra.ContractTests
+```
