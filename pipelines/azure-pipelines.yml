@@ -24,7 +24,7 @@ stages:
             fetchDepth: 0 # gitleaks scans history, not just the working tree
           - script: |
               docker run --rm -v "$(pwd)":/repo zricethezav/gitleaks:latest \
-                detect --source=/repo -v --redact --exit-code 1
+                detect --source=/repo --config=/repo/.gitleaks.toml -v --redact --exit-code 1
             displayName: "gitleaks: scan history for committed secrets"
 
       - job: Semgrep
