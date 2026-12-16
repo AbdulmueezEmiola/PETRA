@@ -1,0 +1,34 @@
+# Build context is the repo root: docker build -f deploy/docker/Dockerfile.agent .
+FROM python:3.11-slim AS build
+WORKDIR /app
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential curl \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir poetry==2.1.3
+ENV POETRY_VIRTUALENVS_IN_PROJECT=true
+
+COPY agents/pyproject.toml agents/poetry.lock ./
+RUN poetry install --no-root --only main --no-interaction --no-ansi
+
+COPY agents/petra_assistant/ ./petra_assistant/
+RUN poetry install --only main --no-interaction --no-ansi
+
+FROM python:3.11-slim AS final
+WORKDIR /app
+
+RUN groupadd --gid 1000 petra && useradd --uid 1000 --gid petra --create-home petra
+
+COPY --from=build /app/.venv /app/.venv
+COPY --from=build /app/petra_assistant /app/petra_assistant
+ENV PATH="/app/.venv/bin:${PATH}" \
+    PYTHONUNBUFFERED=1
+
+# chromadb's default ONNX embedding function downloads its model to $HOME on
+# first use (petra_assistant/retrieval/policy_store.py builds the corpus
+# index at import time) - needs a writable home, not just a writable /app.
+RUN chown -R petra:petra /home/petra
+USER petra
+EXPOSE 8000
+ENTRYPOINT ["uvicorn", "petra_assistant.api.main:app", "--host", "0.0.0.0", "--port", "8000"]

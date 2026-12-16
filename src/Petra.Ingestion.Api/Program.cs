@@ -31,7 +31,8 @@ builder.Services.AddHostedService<OutboxPublisher>();
 
 builder.Services.Configure<BlobStorageOptions>(
     builder.Configuration.GetSection(BlobStorageOptions.SectionName));
-builder.Services.AddSingleton(_ => new BlobServiceClient("UseDevelopmentStorage=true"));
+builder.Services.AddSingleton(_ => new BlobServiceClient(
+    builder.Configuration["BlobStorage:ConnectionString"] ?? "UseDevelopmentStorage=true"));
 builder.Services.AddSingleton<IFileStore, BlobFileStore>();
 
 builder.Services.AddScoped<IFileStatusService, FileStatusService>();
@@ -50,6 +51,7 @@ app.UseHttpsRedirection();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapGet("/health", () => Results.Ok());
 
 app.Run();
 

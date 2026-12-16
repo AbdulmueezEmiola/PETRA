@@ -1,0 +1,20 @@
+# Build context is the repo root: docker build -f deploy/docker/Dockerfile.web .
+FROM node:24-slim AS build
+WORKDIR /app
+
+COPY web/petra-ui/package.json web/petra-ui/package-lock.json ./
+RUN npm ci
+
+COPY web/petra-ui/ ./
+RUN npx ng build --configuration production
+
+# nginxinc/nginx-unprivileged, not the stock image: the stock nginx:alpine
+# image's nginx binary has no CAP_NET_BIND_SERVICE, so running it as a
+# non-root user (required for a k8s PodSecurityStandard-compliant pod) can't
+# bind port 80 at all. This image is built non-root from the start and
+# listens on 8080 instead - nginx.conf matches.
+FROM nginxinc/nginx-unprivileged:1.27-alpine AS final
+COPY deploy/docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist/petra-ui/browser /usr/share/nginx/html
+
+EXPOSE 8080

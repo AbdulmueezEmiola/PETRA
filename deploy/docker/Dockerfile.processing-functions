@@ -1,0 +1,23 @@
+# Build context is the repo root: docker build -f deploy/docker/Dockerfile.processing-functions .
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+COPY Directory.Build.props Directory.Build.targets ./
+COPY src/Petra.Contracts/Petra.Contracts.csproj src/Petra.Contracts/
+COPY src/Petra.Domain/Petra.Domain.csproj src/Petra.Domain/
+COPY src/Petra.Infrastructure/Petra.Infrastructure.csproj src/Petra.Infrastructure/
+COPY src/Petra.Processing.Functions/Petra_Processing_Functions.csproj src/Petra.Processing.Functions/
+RUN dotnet restore src/Petra.Processing.Functions/Petra_Processing_Functions.csproj
+
+COPY src/Petra.Contracts/ src/Petra.Contracts/
+COPY src/Petra.Domain/ src/Petra.Domain/
+COPY src/Petra.Infrastructure/ src/Petra.Infrastructure/
+COPY src/Petra.Processing.Functions/ src/Petra.Processing.Functions/
+
+RUN dotnet publish src/Petra.Processing.Functions/Petra_Processing_Functions.csproj -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+WORKDIR /app
+COPY --from=build /app/publish .
+USER $APP_UID
+ENTRYPOINT ["dotnet", "Petra_Processing_Functions.dll"]

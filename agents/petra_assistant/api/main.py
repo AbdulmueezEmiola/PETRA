@@ -40,6 +40,11 @@ app = FastAPI(title="PETRA Triage Assistant", lifespan=lifespan)
 FastAPIInstrumentor.instrument_app(app)
 
 
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
+
 def _thread_config(exception_id: str) -> dict:
     return {"configurable": {"thread_id": exception_id}}
 

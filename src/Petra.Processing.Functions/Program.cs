@@ -67,6 +67,18 @@ builder.Services.AddSingleton(_ =>
         ConnectionMode = mode
     };
 
+    // Same emulator-only cert bypass as Petra.Operations.Api - never applies
+    // to a real Cosmos account, which has a CA-signed cert. Gated on
+    // IsDevelopment() too: this is a generic host, so that reads DOTNET_ENVIRONMENT,
+    // not ASPNETCORE_ENVIRONMENT - see the matching env var on this Deployment.
+    if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Cosmos:AllowInvalidCert"))
+    {
+        clientOptions.HttpClientFactory = () => new HttpClient(new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback = (_, _, _, _) => true,
+        });
+    }
+
     return new CosmosClient(endpoint, key, clientOptions);
 });
 

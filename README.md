@@ -183,6 +183,15 @@ checks the result all the way through the queue, detail, and timeline;
 `accessibility.spec.ts` runs axe-core against both pages and checks for
 page-level horizontal overflow at mobile/tablet/desktop widths.
 
+## Running it on Kubernetes
+
+The same stack also runs as containers in a local [`kind`](https://kind.sigs.k8s.io/)
+cluster, synced by Argo CD — every infra container above plus all five .NET
+services, the UI, and the agent, as plain Kubernetes manifests and one Helm
+chart (the agent, since it's this project's Kafka-consumer component). See
+[`deploy/k8s/README.md`](deploy/k8s/README.md) for how to bring it up from
+scratch and how the GitOps sync loop was verified.
+
 ## Project status
 
 Working end to end today: file upload, the rules engine, the ledger, the

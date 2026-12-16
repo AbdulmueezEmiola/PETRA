@@ -1,0 +1,23 @@
+# The agent's Helm chart gets its own Application (Helm source), separate
+# from the plain-manifest Application above - see deploy/k8s/README.md.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: petra-assistant
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/AbdulmueezEmiola/PETRA.git
+    targetRevision: master
+    path: k8s/charts/petra-assistant
+    helm: {}
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: petra
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

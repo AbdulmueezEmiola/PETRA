@@ -1,0 +1,25 @@
+# Build context is the repo root: docker build -f deploy/docker/Dockerfile.corebanking-mock .
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+COPY Directory.Build.props Directory.Build.targets ./
+COPY src/Petra.Contracts/Petra.Contracts.csproj src/Petra.Contracts/
+COPY src/Petra.Domain/Petra.Domain.csproj src/Petra.Domain/
+COPY src/Petra.Infrastructure/Petra.Infrastructure.csproj src/Petra.Infrastructure/
+COPY src/Petra.CoreBanking.Mock/Petra.CoreBanking.Mock.csproj src/Petra.CoreBanking.Mock/
+RUN dotnet restore src/Petra.CoreBanking.Mock/Petra.CoreBanking.Mock.csproj
+
+COPY src/Petra.Contracts/ src/Petra.Contracts/
+COPY src/Petra.Domain/ src/Petra.Domain/
+COPY src/Petra.Infrastructure/ src/Petra.Infrastructure/
+COPY src/Petra.CoreBanking.Mock/ src/Petra.CoreBanking.Mock/
+
+RUN dotnet publish src/Petra.CoreBanking.Mock/Petra.CoreBanking.Mock.csproj -c Release -o /app/publish --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+WORKDIR /app
+COPY --from=build /app/publish .
+ENV ASPNETCORE_HTTP_PORTS=5134
+EXPOSE 5134
+USER $APP_UID
+ENTRYPOINT ["dotnet", "Petra.CoreBanking.Mock.dll"]

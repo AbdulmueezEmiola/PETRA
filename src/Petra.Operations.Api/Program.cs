@@ -50,7 +50,20 @@ builder.Services.AddSingleton(_ =>
         ?? "";
     var mode = Enum.Parse<ConnectionMode>(
         builder.Configuration["Cosmos:ConnectionMode"] ?? "Gateway", ignoreCase: true);
-    return new CosmosClient(endpoint, key, new CosmosClientOptions { ConnectionMode = mode });
+    var options = new CosmosClientOptions { ConnectionMode = mode };
+    // The Cosmos emulator's self-signed cert isn't in any trust store inside a
+    // container; this only ever gets turned on against that emulator, never a
+    // real Cosmos account (which has a CA-signed cert). Gated on IsDevelopment()
+    // too, not just the config flag - a stray "true" in a non-local config can't
+    // disable cert validation unless the environment also claims to be Development.
+    if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Cosmos:AllowInvalidCert"))
+    {
+        options.HttpClientFactory = () => new HttpClient(new HttpClientHandler
+        {
+            ServerCertificateCustomValidationCallback = (_, _, _, _) => true,
+        });
+    }
+    return new CosmosClient(endpoint, key, options);
 });
 builder.Services.AddSingleton(sp =>
 {
@@ -83,6 +96,7 @@ app.UseHttpsRedirection();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapGet("/health", () => Results.Ok());
 
 app.Run();
 

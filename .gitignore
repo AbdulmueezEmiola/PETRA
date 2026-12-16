@@ -5,6 +5,8 @@
 *.env
 !.env.example
 deploy/.env
+deploy/k8s/10-secrets.yaml
+!deploy/k8s/10-secrets.yaml.example
 *.pfx
 *.p12
 *.key

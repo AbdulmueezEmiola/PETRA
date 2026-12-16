@@ -1,0 +1,26 @@
+# Not applied by Argo CD itself - this IS the Argo CD Application object that
+# tells Argo CD what to sync. Apply once with `kubectl apply -f`; after that,
+# Argo CD watches the repo and syncs on every change, no further kubectl
+# needed. See deploy/k8s/README.md for layout and setup.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: petra
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/AbdulmueezEmiola/PETRA.git
+    targetRevision: master
+    path: k8s
+    directory:
+      recurse: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: petra
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

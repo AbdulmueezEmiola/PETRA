@@ -8,6 +8,8 @@ builder.Services.AddPetraTelemetry(builder.Configuration, "petra-corebanking-moc
 
 var app = builder.Build();
 
+app.MapGet("/health", () => Results.Ok());
+
 // In-memory idempotency store: idempotencyKey -> postedAt
 var posted = new ConcurrentDictionary<string, DateTimeOffset>();
 

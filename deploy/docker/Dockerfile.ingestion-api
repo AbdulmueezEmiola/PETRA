@@ -1,0 +1,31 @@
+# Build context is the repo root: docker build -f deploy/docker/Dockerfile.ingestion-api .
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+COPY Directory.Build.props Directory.Build.targets ./
+COPY src/Petra.Contracts/Petra.Contracts.csproj src/Petra.Contracts/
+COPY src/Petra.Domain/Petra.Domain.csproj src/Petra.Domain/
+COPY src/Petra.Infrastructure/Petra.Infrastructure.csproj src/Petra.Infrastructure/
+COPY src/Petra.Ingestion.Api/Petra.Ingestion.Api.csproj src/Petra.Ingestion.Api/
+RUN dotnet restore src/Petra.Ingestion.Api/Petra.Ingestion.Api.csproj
+
+COPY src/Petra.Contracts/ src/Petra.Contracts/
+COPY src/Petra.Domain/ src/Petra.Domain/
+COPY src/Petra.Infrastructure/ src/Petra.Infrastructure/
+COPY src/Petra.Ingestion.Api/ src/Petra.Ingestion.Api/
+COPY contracts/ contracts/
+
+RUN dotnet publish src/Petra.Ingestion.Api/Petra.Ingestion.Api.csproj -c Release -o /app/publish --no-restore
+
+FROM build AS migrate
+RUN dotnet tool install --global dotnet-ef --version 10.0.*
+ENV PATH="${PATH}:/root/.dotnet/tools"
+ENTRYPOINT ["dotnet", "ef", "database", "update", "--project", "src/Petra.Infrastructure/Petra.Infrastructure.csproj", "--startup-project", "src/Petra.Ingestion.Api/Petra.Ingestion.Api.csproj"]
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+WORKDIR /app
+COPY --from=build /app/publish .
+ENV ASPNETCORE_HTTP_PORTS=5198
+EXPOSE 5198
+USER $APP_UID
+ENTRYPOINT ["dotnet", "Petra.Ingestion.Api.dll"]
