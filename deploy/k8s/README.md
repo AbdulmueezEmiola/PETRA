@@ -139,9 +139,18 @@ kind delete cluster --name petra
 ## Design notes
 
 **Git source.** Both `deploy/argocd/application-*.yaml` files point
-`repoURL` at `https://github.com/AbdulmueezEmiola/PETRA.git`,
-`targetRevision: master`. If you fork this repo or want to sync from a
-different branch, update `repoURL`/`targetRevision` in both files.
+`repoURL` at `https://github.com/AbdulmueezEmiola/petra-gitops.git`,
+`targetRevision: main` — a separate, small repo, not this one. Argo CD can't
+sync straight from this repo: this repo's git objects are SHA-256
+(`git rev-parse --show-object-format` → `sha256`), and Argo CD's bundled
+`go-git` library can't parse a SHA-256 ref advertisement (still
+experimental/opt-in upstream). `petra-gitops` is a fresh SHA-1 repo, seeded
+from this repo's `deploy/k8s/`, that the CI pipeline commits image-tag bumps
+to — which also happens to be standard GitOps practice independent of the
+SHA-256 quirk: Argo CD watching a dedicated deploy-manifests repo, rather
+than this app-source repo directly, means it only ever reacts to
+CI-produced, promoted commits, not raw work-in-progress pushes here. If you
+fork this repo, you'll need your own equivalent of `petra-gitops`.
 
 **Secrets.** Nothing in `10-secrets.yaml` is a real secret — it's the same
 local-dev values already in `deploy/.env.example`, plus the Cosmos

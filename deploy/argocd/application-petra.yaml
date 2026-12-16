@@ -2,6 +2,11 @@
 # tells Argo CD what to sync. Apply once with `kubectl apply -f`; after that,
 # Argo CD watches the repo and syncs on every change, no further kubectl
 # needed. See deploy/k8s/README.md for layout and setup.
+#
+# Points at AbdulmueezEmiola/petra-gitops, not this repo: this repo's git
+# objects are SHA-256, which Argo CD's bundled go-git library can't parse as
+# a ref advertisement. petra-gitops is a fresh SHA-1 repo, seeded from this
+# repo's deploy/k8s/, that Azure Pipelines commits image-tag bumps to.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -10,8 +15,8 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/AbdulmueezEmiola/PETRA.git
-    targetRevision: master
+    repoURL: https://github.com/AbdulmueezEmiola/petra-gitops.git
+    targetRevision: main
     path: k8s
     directory:
       recurse: false

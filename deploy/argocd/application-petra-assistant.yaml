@@ -1,5 +1,7 @@
 # The agent's Helm chart gets its own Application (Helm source), separate
 # from the plain-manifest Application above - see deploy/k8s/README.md.
+# Points at AbdulmueezEmiola/petra-gitops - see application-petra.yaml's
+# header comment for why.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -8,8 +10,8 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/AbdulmueezEmiola/PETRA.git
-    targetRevision: master
+    repoURL: https://github.com/AbdulmueezEmiola/petra-gitops.git
+    targetRevision: main
     path: k8s/charts/petra-assistant
     helm: {}
   destination:
