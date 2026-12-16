@@ -108,6 +108,14 @@ stages:
               # packages are common and would make this pipeline fail on
               # almost every run for issues this project can't act on
               # directly; CRITICAL-with-a-fix is the actionable bar.
+              #
+              # Trivy's DB is cached across all 8 scans (one container per
+              # scan otherwise re-downloads it from scratch every time), and
+              # each image is removed from the agent's local disk right
+              # after it's pushed - a Microsoft-hosted agent's disk is
+              # limited, and 8 full .NET images plus 8 fresh ~150MB DB
+              # downloads exhausts it partway through without this.
+              mkdir -p .trivycache
               build_scan_push () {
                 local dockerfile=$1 tag=$2 target=${3:-}
                 if [ -n "$target" ]; then
@@ -116,8 +124,10 @@ stages:
                   docker build -f "$dockerfile" -t "$tag" .
                 fi
                 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+                  -v "$(pwd)/.trivycache:/root/.cache/trivy" \
                   aquasec/trivy image --severity CRITICAL --exit-code 1 --ignore-unfixed "$tag"
                 docker push "$tag"
+                docker rmi -f "$tag" >/dev/null
               }
 
               build_scan_push deploy/docker/Dockerfile.ingestion-api        "ghcr.io/$(ghcrOwner)/ingestion-api:$(imageTag)"
