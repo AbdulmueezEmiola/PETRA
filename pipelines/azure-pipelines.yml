@@ -115,6 +115,14 @@ stages:
               # after it's pushed - a Microsoft-hosted agent's disk is
               # limited, and 8 full .NET images plus 8 fresh ~150MB DB
               # downloads exhausts it partway through without this.
+              #
+              # --scanners vuln only: secret scanning is already covered on
+              # our own source by gitleaks and Semgrep's p/secrets in the
+              # Security stage. Scanning built *images* for secrets also
+              # scans every vendored third-party dependency's source, which
+              # is how an upstream SDK's own docstring (an example value
+              # like {"type": "default"}, not a real credential) tripped
+              # Trivy's secret detector here.
               mkdir -p .trivycache
               build_scan_push () {
                 local dockerfile=$1 tag=$2 target=${3:-}
@@ -125,7 +133,7 @@ stages:
                 fi
                 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
                   -v "$(pwd)/.trivycache:/root/.cache/trivy" \
-                  aquasec/trivy image --severity CRITICAL --exit-code 1 --ignore-unfixed "$tag"
+                  aquasec/trivy image --scanners vuln --severity CRITICAL --exit-code 1 --ignore-unfixed "$tag"
                 docker push "$tag"
                 docker rmi -f "$tag" >/dev/null
               }
