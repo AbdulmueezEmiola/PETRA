@@ -124,12 +124,21 @@ stages:
               # like {"type": "default"}, not a real credential) tripped
               # Trivy's secret detector here.
               mkdir -p .trivycache
+              # --provenance=false --sbom=false: GHCR denies the push of
+              # BuildKit's default attestation manifest on the *first* push
+              # of a brand-new package (confirmed empirically - agent, a
+              # package never pushed before, hit "error from registry:
+              # denied" right after every layer pushed; the 5 already-
+              # existing packages push fine with attestations on). Nothing
+              # downstream (Argo CD, kind) consumes these, so disabling them
+              # everywhere avoids the problem for every image, not just the
+              # one that happened to hit it first.
               build_scan_push () {
                 local dockerfile=$1 tag=$2 target=${3:-}
                 if [ -n "$target" ]; then
-                  docker build -f "$dockerfile" --target "$target" -t "$tag" .
+                  docker build --provenance=false --sbom=false -f "$dockerfile" --target "$target" -t "$tag" .
                 else
-                  docker build -f "$dockerfile" -t "$tag" .
+                  docker build --provenance=false --sbom=false -f "$dockerfile" -t "$tag" .
                 fi
                 docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
                   -v "$(pwd)/.trivycache:/root/.cache/trivy" \
