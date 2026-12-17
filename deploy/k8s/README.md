@@ -211,7 +211,7 @@ templating its own copies, since both land in the same `petra` namespace.
   startup handshake; `KAFKA_ADVERTISED_LISTENERS`, used by every other pod's
   actual produce/consume traffic, stays on the Service name.
 - **nginx image.** `deploy/docker/Dockerfile.web` uses
-  `nginxinc/nginx-unprivileged`, not the stock `nginx:alpine` image — the
+  `nginx/nginx-unprivileged`, not the stock `nginx:alpine` image — the
   stock image's binary has no `CAP_NET_BIND_SERVICE`, so a non-root
   container can't bind port 80. It listens on 8080 instead (`nginx.conf` and
   `30-app-web.yaml` agree).
