@@ -55,9 +55,11 @@ maximum of 0% - zero tolerance for a wrong action reaching a human with no
 warning). Latency and cost are reported, not gated, since both vary
 enormously by provider.
 
-This repo has no CI pipeline yet for any part of the stack (that's Sprint
-6), so `gate.py` isn't wired into one - it's the script a pipeline step
-would call.
+`gate.py` runs in CI: the `AgentTests` job of `pipelines/azure-pipelines.yml`
+calls it after the agent's pytest smoke tests, against the `evalProvider`
+pipeline variable (default `gemini` - see `pipelines/README.md` for the
+secrets and cost tradeoff of switching it). A gate failure fails that job
+and blocks every later pipeline stage.
 
 ## Adding a case
 

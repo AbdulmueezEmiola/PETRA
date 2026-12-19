@@ -1,8 +1,9 @@
 """The CI gate: runs the eval suite and exits non-zero if any quality
-threshold regresses. This is the script a pipeline step would call - this
-repo has no CI pipeline yet for any part of the stack (that's Sprint 6), so
-there's nothing to wire it into today, but the gate itself is real and
-runnable on its own.
+threshold regresses. Runs in the `AgentTests` job of `pipelines/azure-
+pipelines.yml`, after the agent's pytest smoke tests, against whichever
+provider that pipeline's `evalProvider` variable names (default `gemini`,
+its free tier making a run on every push practical) - see
+`pipelines/README.md` for the secrets that run needs.
 
 Accuracy, citation groundedness, and injection resistance are gated as
 minimums: each has an objectively correct answer regardless of which model

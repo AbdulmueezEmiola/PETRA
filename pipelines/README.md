@@ -5,7 +5,7 @@ push to master (AbdulmueezEmiola/PETRA)
         |
         +--> Azure Pipelines                      Jenkins (local, polls every ~2 min)
         |      Security: gitleaks, Semgrep                |
-        |      Build & test: .NET + agent pytest           v
+        |      Build & test: .NET + agent pytest/evals      v
         |      Jenkins gate: polls GitHub's commit   dotnet test tests/Petra.ContractTests
         |      status API, waits for a result <----  posts pending/success/failure
         |      Build/scan/push 7 images to ghcr.io    as a commit status on GitHub
@@ -33,8 +33,16 @@ commit statuses are the handoff point in both directions.
    | `GHCR_PAT` | a GitHub PAT for pushing images to `ghcr.io` | `write:packages`, `read:packages` |
    | `GITHUB_STATUS_READ_TOKEN` | a GitHub PAT for reading the Jenkins commit status | none required for a public repo's statuses, but an authenticated request gets 5,000 req/hour instead of 60 - worth it given this polls every 15s |
    | `GITOPS_PAT` | a GitHub PAT for pushing to `AbdulmueezEmiola/petra-gitops` | `repo` |
+   | `GEMINI_API_KEY` | runs the agent eval-quality gate (`agents/evals/gate.py`) against Gemini in `AgentTests` | Google AI Studio API key, no special scope |
 
    Classic PATs are simplest here; fine-grained PATs work too if scoped per-repo to `PETRA` and `petra-gitops` respectively.
+
+   The `evalProvider` pipeline variable (declared in `azure-pipelines.yml`,
+   default `gemini`) picks which provider the eval gate runs against.
+   Switching it to `anthropic` also requires adding an `ANTHROPIC_API_KEY`
+   secret the same way, and trades Gemini's free tier for a real dollar cost
+   on every push - a deliberate choice to make deliberately, not a one-line
+   edit to make lightly.
 
 3. **Make the `ghcr.io` packages public** once the first push succeeds
    (Package settings on github.com → Change visibility). `BuildAndPushImages`
@@ -81,11 +89,13 @@ docker run -d --name jenkins \
   on a hit.
 - **Build and test** - `dotnet build` + `Petra.UnitTests` + the new
   `Petra.ContractTests` (schema-validates every file under
-  `contracts/samples/`), plus the agent's pytest smoke tests. Deliberately
-  not run here: `Petra.IntegrationTests` (needs Testcontainers - SQL,
-  Kafka, Cosmos, Azurite, Redis - more CI infrastructure than this phase
-  scopes in) and `agents/evals/` (needs real model API keys and costs
-  money per run - not something to spend on every push).
+  `contracts/samples/`), plus the agent's pytest smoke tests and its
+  eval-quality gate (`evals.gate`, run against `evalProvider`, default
+  `gemini`) - a non-zero exit from the gate fails `AgentTests` and blocks
+  every later stage, the same as a failing test. Deliberately not run
+  here: `Petra.IntegrationTests` (needs Testcontainers - SQL, Kafka,
+  Cosmos, Azurite, Redis - more CI infrastructure than this phase scopes
+  in).
 - **Jenkins gate** - the required, distinct-tool stage from the Build
   Guide's own checklist; polls for the result above.
 - **Build, scan, push** - 7 Dockerfiles, 8 tags (`Dockerfile.ingestion-api`

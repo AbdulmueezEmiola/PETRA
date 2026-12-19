@@ -12,6 +12,13 @@ variables:
   # The full commit SHA, not a short one - available as a predefined
   # variable in every stage with no cross-stage propagation needed.
   imageTag: $(Build.SourceVersion)
+  # Which model provider the agent eval-quality gate runs against (see
+  # AgentTests below). Gemini's free tier makes this safe to run on every
+  # push; switching to "anthropic" needs an ANTHROPIC_API_KEY secret added
+  # too and has a real per-run cost - see pipelines/README.md. Ollama is not
+  # a valid value here: it needs a local model daemon this hosted agent
+  # doesn't have.
+  evalProvider: gemini
 
 stages:
   # --- Security -------------------------------------------------------
@@ -71,7 +78,14 @@ stages:
               cd agents
               poetry install
               poetry run pytest tests/ -v
-            displayName: "agent pytest (smoke tests - evals need model API keys, not run here)"
+            displayName: "agent pytest (smoke tests)"
+          - script: |
+              cd agents
+              poetry run python -m evals.gate
+            displayName: "agent eval-quality gate ($(evalProvider))"
+            env:
+              PETRA_MODEL_PROVIDER: $(evalProvider)
+              GEMINI_API_KEY: $(GEMINI_API_KEY)
 
   # --- Jenkins gate -------------------------------------------------------
   - stage: JenkinsContractGate
