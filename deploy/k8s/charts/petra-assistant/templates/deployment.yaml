@@ -36,6 +36,9 @@ spec:
                 name: {{ .Values.sharedConfigMap }}
             - secretRef:
                 name: {{ .Values.sharedAgentSecret }}
+          env:
+            - name: COMPLIANCE_REVIEWER_URL
+              value: {{ .Values.complianceReviewerUrl | quote }}
           readinessProbe:
             httpGet:
               path: /health

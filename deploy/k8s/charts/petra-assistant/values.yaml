@@ -18,4 +18,9 @@ resources:
 sharedConfigMap: petra-config
 sharedAgentSecret: petra-agent-secret
 
+# The compliance-reviewer specialist's in-cluster Service address - plain
+# manifest, not a chart (deploy/k8s/30-app-compliance-reviewer.yaml); see
+# deploy/k8s/README.md's "Why only the agent gets a Helm chart" section.
+complianceReviewerUrl: http://compliance-reviewer:8100
+
 namespace: petra

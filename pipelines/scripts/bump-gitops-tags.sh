@@ -34,6 +34,7 @@ bump_image_line "k8s/30-app-mcp.yaml"                  "mcp"                  "g
 bump_image_line "k8s/30-app-corebanking-mock.yaml"     "corebanking-mock"     "ghcr.io/${GHCR_OWNER}/corebanking-mock:${IMAGE_TAG}"
 bump_image_line "k8s/30-app-processing-functions.yaml" "processing-functions" "ghcr.io/${GHCR_OWNER}/processing-functions:${IMAGE_TAG}"
 bump_image_line "k8s/30-app-web.yaml"                  "web"                  "ghcr.io/${GHCR_OWNER}/web:${IMAGE_TAG}"
+bump_image_line "k8s/30-app-compliance-reviewer.yaml"  "compliance-reviewer" "ghcr.io/${GHCR_OWNER}/compliance-reviewer:${IMAGE_TAG}"
 bump_image_line "k8s/40-job-db-migrate.yaml"           "ingestion-api"        "ghcr.io/${GHCR_OWNER}/ingestion-api:migrate-${IMAGE_TAG}"
 
 sed -i -E \

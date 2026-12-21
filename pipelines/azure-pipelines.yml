@@ -80,6 +80,11 @@ stages:
               poetry run pytest tests/ -v
             displayName: "agent pytest (smoke tests)"
           - script: |
+              cd agents/compliance_reviewer
+              env -u VIRTUAL_ENV poetry install
+              env -u VIRTUAL_ENV poetry run pytest tests/ -v
+            displayName: "compliance-reviewer pytest"
+          - script: |
               cd agents
               poetry run python -m evals.gate
             displayName: "agent eval-quality gate ($(evalProvider))"
@@ -169,7 +174,8 @@ stages:
               build_scan_push deploy/docker/Dockerfile.processing-functions "ghcr.io/$(ghcrOwner)/processing-functions:$(imageTag)"
               build_scan_push deploy/docker/Dockerfile.agent                "ghcr.io/$(ghcrOwner)/agent:$(imageTag)"
               build_scan_push deploy/docker/Dockerfile.web                  "ghcr.io/$(ghcrOwner)/web:$(imageTag)"
-            displayName: "docker build + trivy scan + push (7 images, 8 tags)"
+              build_scan_push deploy/docker/Dockerfile.compliance-reviewer  "ghcr.io/$(ghcrOwner)/compliance-reviewer:$(imageTag)"
+            displayName: "docker build + trivy scan + push (8 images, 9 tags)"
 
   # --- Update the GitOps repo -------------------------------------------
   - stage: UpdateGitOps

@@ -1,0 +1,7 @@
+# Tasks
+
+## 1. Add the compliance-reviewer task
+
+- [x] 1.1 Add a `petra: run compliance reviewer` background task to `.vscode/tasks.json`, copying the existing `petra: run agent service` task's shape (`isBackground: true`, `dedicated`/`petra` presentation group, a `problemMatcher.background` with `beginsPattern: "^.*$"` and `endsPattern` matching this service's own startup log line) but running `env -u VIRTUAL_ENV poetry run uvicorn compliance_reviewer.api:app --port 8100` with `cwd` set to `${workspaceFolder}/petra/agents/compliance_reviewer`; verify by running that exact command by hand and confirming its logged output contains the chosen `endsPattern` text (`Application startup complete`/`Uvicorn running on`, same as the existing agent task - this service is also a FastAPI/uvicorn app).
+- [x] 1.2 Add `"petra: run compliance reviewer"` to `petra: run everything`'s `dependsOn` list, immediately after `"petra: run agent service"`; verify the file is still valid JSON (e.g. `python3 -m json.tool .vscode/tasks.json`) and that the new task's label matches exactly what was added in 1.1.
+- [x] 1.3 Run the `petra: run everything` task from VS Code (or, if VS Code itself isn't available to drive in this session, run every task's underlying command by hand in the same order) and confirm the compliance-reviewer's own dedicated terminal panel reaches "Uvicorn running on" and `GET /health` on port 8100 returns `{"status": "ok"}`.

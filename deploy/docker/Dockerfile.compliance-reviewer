@@ -1,0 +1,26 @@
+# Build context is the repo root: docker build -f deploy/docker/Dockerfile.compliance-reviewer .
+FROM python:3.11-slim AS build
+WORKDIR /app
+
+RUN pip install --no-cache-dir poetry==2.1.3
+ENV POETRY_VIRTUALENVS_IN_PROJECT=true
+
+COPY agents/compliance_reviewer/pyproject.toml agents/compliance_reviewer/poetry.lock ./
+RUN poetry install --no-root --only main --no-interaction --no-ansi
+
+COPY agents/compliance_reviewer/compliance_reviewer/ ./compliance_reviewer/
+RUN poetry install --only main --no-interaction --no-ansi
+
+FROM python:3.11-slim AS final
+WORKDIR /app
+
+RUN groupadd --gid 1000 petra && useradd --uid 1000 --gid petra --create-home petra
+
+COPY --from=build /app/.venv /app/.venv
+COPY --from=build /app/compliance_reviewer /app/compliance_reviewer
+ENV PATH="/app/.venv/bin:${PATH}" \
+    PYTHONUNBUFFERED=1
+
+USER petra
+EXPOSE 8100
+ENTRYPOINT ["uvicorn", "compliance_reviewer.api:app", "--host", "0.0.0.0", "--port", "8100"]

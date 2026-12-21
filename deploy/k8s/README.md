@@ -2,8 +2,9 @@
 
 Runs the full stack — the 6 infra containers from `deploy/compose.yaml`
 (SQL Server, Kafka, Azurite, Redis, the Cosmos emulator, Jaeger), all five
-.NET services, the Angular UI, and the AI triage agent — as Kubernetes
-manifests under `deploy/k8s/` and one Helm chart
+.NET services, the Angular UI, the AI triage agent, and its
+compliance-reviewer specialist — as Kubernetes manifests under `deploy/k8s/`
+and one Helm chart
 (`deploy/k8s/charts/petra-assistant`), synced into a local
 [`kind`](https://kind.sigs.k8s.io/) cluster by Argo CD. Fully local, no
 Azure dependency, and no dependency on `deploy/compose.yaml` once it's up.
@@ -18,8 +19,9 @@ Azure dependency, and no dependency on `deploy/compose.yaml` once it's up.
 
 ```
 deploy/
-  docker/             Dockerfiles for all 7 images (5 .NET services, the
-                       agent, the Angular/nginx web image) + nginx.conf
+  docker/             Dockerfiles for all 8 images (5 .NET services, the
+                       agent, the compliance-reviewer specialist, the
+                       Angular/nginx web image) + nginx.conf
   kind-config.yaml     kind's own cluster-bootstrap config (not synced by Argo CD)
   argocd/              the two Argo CD Application manifests (apply once, by hand)
   k8s/
@@ -28,7 +30,8 @@ deploy/
     10-secrets.yaml.example     template for the gitignored 10-secrets.yaml
     20-infra-*.yaml             the 6 infra deployments (sqlserver, kafka,
                                  azurite, redis, cosmos, jaeger)
-    30-app-*.yaml                the 5 .NET services + the Angular/nginx web service
+    30-app-*.yaml                the 5 .NET services + the Angular/nginx web
+                                  service + the compliance-reviewer specialist
     40-job-db-migrate.yaml       EF Core migrations, as an Argo CD PreSync hook
     charts/petra-assistant/      the agent's Helm chart
 ```
@@ -40,9 +43,12 @@ manifests from the Helm chart with no exclude rules needed.
 
 ## Building the images
 
-All seven Dockerfiles build from the **repo root** as their context (each
-service needs `src/Petra.Contracts`, `src/Petra.Domain`, and
-`src/Petra.Infrastructure` alongside its own project):
+All eight Dockerfiles build from the **repo root** as their context (each
+.NET service needs `src/Petra.Contracts`, `src/Petra.Domain`, and
+`src/Petra.Infrastructure` alongside its own project; `Dockerfile.agent` and
+`Dockerfile.compliance-reviewer` don't strictly need repo-root context, but
+use it anyway to match the convention - see design.md's Decision 5 in
+`openspec/changes/wire-compliance-reviewer-into-cicd/`):
 
 ```bash
 cd petra   # repo root
@@ -54,6 +60,7 @@ docker build -f deploy/docker/Dockerfile.corebanking-mock     -t petra/corebanki
 docker build -f deploy/docker/Dockerfile.processing-functions -t petra/processing-functions:dev .
 docker build -f deploy/docker/Dockerfile.agent                 -t petra/agent:dev                .
 docker build -f deploy/docker/Dockerfile.web                   -t petra/web:dev                  .
+docker build -f deploy/docker/Dockerfile.compliance-reviewer    -t petra/compliance-reviewer:dev  .
 ```
 
 `Dockerfile.ingestion-api` has a third target, `migrate` — the same build
@@ -77,7 +84,7 @@ kind create cluster --config deploy/kind-config.yaml
 kind load docker-image \
   petra/ingestion-api:dev petra/ingestion-api:migrate petra/operations-api:dev \
   petra/mcp:dev petra/corebanking-mock:dev petra/processing-functions:dev \
-  petra/agent:dev petra/web:dev \
+  petra/agent:dev petra/web:dev petra/compliance-reviewer:dev \
   --name petra
 
 # 3. Argo CD itself
@@ -100,8 +107,8 @@ kubectl apply -f deploy/argocd/application-petra-assistant.yaml
 ```
 
 From here, everything in the `petra` namespace — all 6 infra deployments,
-the 5 .NET services, the web UI, the agent, and the `db-migrate` Job — is
-created and kept in sync by Argo CD. No further `kubectl apply`/
+the 5 .NET services, the web UI, the agent, compliance-reviewer, and the
+`db-migrate` Job — is created and kept in sync by Argo CD. No further `kubectl apply`/
 `helm install` of app manifests is needed; `kubectl get applications -n argocd`
 and `kubectl get pods -n petra` show it converging.
 
@@ -165,15 +172,28 @@ Argo CD syncs; a GitOps repo is the wrong place for plaintext `Secret`
 manifests regardless of how harmless the values are. It's applied once by
 hand (step 4 above) before Argo CD takes over everything else.
 
-**Why only the agent gets a Helm chart.** The five .NET services are each a
-single Deployment + Service with no templating need, so a plain manifest is
-simpler. The agent (`agents/petra_assistant`) is this project's one
-component that's fundamentally a Kafka consumer rather than just an HTTP
-service (`kafka_resume.py`'s background consumer resumes a paused triage run
-on `exception.resolved`), so it's packaged as its own chart
+**Why only the agent gets a Helm chart.** The five .NET services, and now
+`compliance-reviewer` too, are each a single Deployment + Service with no
+templating need, so a plain manifest is simpler. The agent
+(`agents/petra_assistant`) is this project's one component that's
+fundamentally a Kafka consumer rather than just an HTTP service
+(`kafka_resume.py`'s background consumer resumes a paused triage run on
+`exception.resolved`), so it's packaged as its own chart
 (`deploy/k8s/charts/petra-assistant`). The chart reuses the plain-manifest
 `ConfigMap`/`Secret` (`petra-config`, `petra-agent-secret`) rather than
 templating its own copies, since both land in the same `petra` namespace.
+`compliance-reviewer` (`agents/compliance_reviewer`) is also a plain
+stateless HTTP service - `POST /review`, `GET /health`, no Kafka consumer,
+no background task - so it earns a plain manifest
+(`30-app-compliance-reviewer.yaml`) by the same rule, even though it has
+exactly one caller (the agent): `mcp` already establishes that "called by
+only the agent" isn't, by itself, a reason to give something a chart.
+**No new Argo CD `Application` is needed for it** -
+`deploy/argocd/application-petra.yaml` already points at `path: k8s` with
+`directory: { recurse: false }`, so it already applies every `30-app-*.yaml`
+file non-recursively; adding `30-app-compliance-reviewer.yaml` is picked up
+by the existing sync with zero Argo CD config changes, exactly like the
+other five app manifests.
 
 ## Notes and gotchas
 

@@ -89,21 +89,26 @@ docker run -d --name jenkins \
   on a hit.
 - **Build and test** - `dotnet build` + `Petra.UnitTests` + the new
   `Petra.ContractTests` (schema-validates every file under
-  `contracts/samples/`), plus the agent's pytest smoke tests and its
-  eval-quality gate (`evals.gate`, run against `evalProvider`, default
-  `gemini`) - a non-zero exit from the gate fails `AgentTests` and blocks
-  every later stage, the same as a failing test. Deliberately not run
-  here: `Petra.IntegrationTests` (needs Testcontainers - SQL, Kafka,
-  Cosmos, Azurite, Redis - more CI infrastructure than this phase scopes
-  in).
+  `contracts/samples/`), plus the agent's pytest smoke tests,
+  `agents/compliance_reviewer`'s own pytest suite (a separate Poetry
+  project installed/run with `env -u VIRTUAL_ENV` so it can't share or
+  corrupt `agents/`'s own virtualenv in the same job - see CLAUDE.md §8),
+  and the agent's eval-quality gate (`evals.gate`, run against
+  `evalProvider`, default `gemini`) - a non-zero exit from either test
+  suite or the gate fails `AgentTests` and blocks every later stage, the
+  same as a failing `dotnet test` run. Neither Python suite needs a live
+  model/network dependency to run. Deliberately not run here:
+  `Petra.IntegrationTests` (needs Testcontainers - SQL, Kafka, Cosmos,
+  Azurite, Redis - more CI infrastructure than this phase scopes in).
 - **Jenkins gate** - the required, distinct-tool stage from the Build
   Guide's own checklist; polls for the result above.
-- **Build, scan, push** - 7 Dockerfiles, 8 tags (`Dockerfile.ingestion-api`
-  has both its normal and `migrate` targets), each scanned with Trivy
-  (`--severity CRITICAL --ignore-unfixed` - a deliberate bar: HIGH findings
-  in third-party base-image OS packages are common and not something this
-  project can act on directly, so CRITICAL-with-a-fix is the actionable
-  threshold) before being pushed.
+- **Build, scan, push** - 8 Dockerfiles, 9 tags (`Dockerfile.ingestion-api`
+  has both its normal and `migrate` targets; `Dockerfile.compliance-reviewer`
+  is the 8th image, for `agents/compliance_reviewer`'s own service), each
+  scanned with Trivy (`--severity CRITICAL --ignore-unfixed` - a deliberate
+  bar: HIGH findings in third-party base-image OS packages are common and
+  not something this project can act on directly, so CRITICAL-with-a-fix is
+  the actionable threshold) before being pushed.
 - **Update GitOps** - the actual deploy trigger: commits the new tags into
   `petra-gitops`, which Argo CD is watching (see
   `deploy/k8s/README.md`'s "Git source" section for why that's a separate
