@@ -354,16 +354,22 @@ def print_report(results: list[EvalResult], aggregates: dict) -> None:
     print(f"estimated cost:         ${aggregates['total_estimated_cost_usd']:.4f}")
 
 
-async def main() -> None:
-    results, aggregates = await run_all()
-    print_report(results, aggregates)
-
+def write_report(results: list[EvalResult], aggregates: dict) -> None:
+    """Writes results/latest.json - shared by this module's own CLI entrypoint
+    and by evals.gate, so a CI gate run produces the same inspectable report
+    a local run does, not just a pass/fail exit code."""
     _RESULTS_DIR.mkdir(exist_ok=True)
     report = {
         "aggregates": aggregates,
         "results": [r.model_dump() for r in results],
     }
     (_RESULTS_DIR / "latest.json").write_text(json.dumps(report, indent=2))
+
+
+async def main() -> None:
+    results, aggregates = await run_all()
+    print_report(results, aggregates)
+    write_report(results, aggregates)
 
 
 if __name__ == "__main__":

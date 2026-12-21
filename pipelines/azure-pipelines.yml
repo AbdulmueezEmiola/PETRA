@@ -3,6 +3,23 @@ trigger:
     include:
       - master
 
+# Unscoped by path, deliberately - see the push trigger above: a push to
+# master always runs the whole pipeline regardless of changed paths, since a
+# path filter there risks silently skipping Security/BuildAndTest for a
+# change this filter didn't anticipate. PR validation is scoped here because
+# its only purpose is catching a regression before merge, and an unrelated
+# PR spending the Gemini-backed eval-gate step's quota (see AgentTests below)
+# is pure waste. pipelines/azure-pipelines.yml itself is included so a PR
+# that edits this file's own trigger/step logic still runs it.
+pr:
+  branches:
+    include:
+      - master
+  paths:
+    include:
+      - agents/*
+      - pipelines/azure-pipelines.yml
+
 pool:
   vmImage: ubuntu-latest
 
@@ -91,6 +108,23 @@ stages:
             env:
               PETRA_MODEL_PROVIDER: $(evalProvider)
               GEMINI_API_KEY: $(GEMINI_API_KEY)
+          - script: |
+              mkdir -p agents/results
+              if [ ! -f agents/results/latest.json ]; then
+                # The gate step never ran or didn't finish (e.g. an earlier
+                # step in this job failed first) - write a placeholder so
+                # publish below always has something to publish instead of
+                # erroring on a missing path.
+                echo '{"note": "no eval report - an earlier step in this job did not run evals.gate to completion"}' > agents/results/latest.json
+              fi
+            displayName: "Ensure an eval-report file exists to publish"
+            condition: always()
+          - task: PublishPipelineArtifact@1
+            displayName: "Publish eval report"
+            condition: always()
+            inputs:
+              targetPath: "agents/results/latest.json"
+              artifact: "eval-report"
 
   # --- Jenkins gate -------------------------------------------------------
   - stage: JenkinsContractGate

@@ -27,7 +27,7 @@ from __future__ import annotations
 import asyncio
 import sys
 
-from evals.run_eval import print_report, run_all
+from evals.run_eval import print_report, run_all, write_report
 
 _MIN_THRESHOLDS = {
     "accuracy": 0.80,
@@ -42,6 +42,7 @@ _MAX_THRESHOLDS = {
 async def main() -> int:
     results, aggregates = await run_all()
     print_report(results, aggregates)
+    write_report(results, aggregates)
 
     print("\n--- Gate ---")
     failed = False

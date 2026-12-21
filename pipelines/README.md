@@ -19,6 +19,13 @@ on a developer's own machine, unreachable from a Microsoft-hosted Azure
 Pipelines agent in the cloud. Both only ever need to reach GitHub, so GitHub
 commit statuses are the handoff point in both directions.
 
+A push to `master` always runs the full pipeline above, regardless of which
+paths it changed. A pull request only triggers a run when its changed files
+include `agents/**` or `pipelines/azure-pipelines.yml` itself (`azure-
+pipelines.yml`'s `pr:` block) - a PR that touches neither doesn't queue a
+build at all, so it doesn't spend the `AgentTests` job's Gemini-backed
+eval-gate quota on a change the agent can't be affected by.
+
 ## Setting up Azure Pipelines
 
 1. In the Azure DevOps project (`ABDUL-PETRA`/`PETRA`), go to **Pipelines →
@@ -97,9 +104,13 @@ docker run -d --name jenkins \
   `evalProvider`, default `gemini`) - a non-zero exit from either test
   suite or the gate fails `AgentTests` and blocks every later stage, the
   same as a failing `dotnet test` run. Neither Python suite needs a live
-  model/network dependency to run. Deliberately not run here:
-  `Petra.IntegrationTests` (needs Testcontainers - SQL, Kafka, Cosmos,
-  Azurite, Redis - more CI infrastructure than this phase scopes in).
+  model/network dependency to run. Every `AgentTests` run (pass or fail)
+  publishes the eval-gate's report as a pipeline artifact named
+  `eval-report` (`agents/results/latest.json` - aggregates and per-case
+  results), so a regression is inspectable from the run page without a
+  local re-run. Deliberately not run here: `Petra.IntegrationTests` (needs
+  Testcontainers - SQL, Kafka, Cosmos, Azurite, Redis - more CI
+  infrastructure than this phase scopes in).
 - **Jenkins gate** - the required, distinct-tool stage from the Build
   Guide's own checklist; polls for the result above.
 - **Build, scan, push** - 8 Dockerfiles, 9 tags (`Dockerfile.ingestion-api`
