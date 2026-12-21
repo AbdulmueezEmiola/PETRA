@@ -49,16 +49,23 @@ def _thread_config(exception_id: str) -> dict:
     return {"configurable": {"thread_id": exception_id}}
 
 
+def _finalized_fields(values: dict) -> dict:
+    return {
+        "status": "finalized",
+        "final_status": values["final_status"],
+        "recommendation": values.get("recommendation"),
+        "reconciliation_finding": values.get("reconciliation_finding"),
+        "compliance_verdict": values.get("compliance_verdict"),
+        "compliance_flags": values.get("compliance_flags", []),
+    }
+
+
 def _summarize_invoke_result(result: dict) -> dict:
     interrupts = result.get("__interrupt__")
     if interrupts:
         return {"status": "paused", "pending_approval": interrupts[0].value}
     if result.get("final_status"):
-        return {
-            "status": "finalized",
-            "final_status": result["final_status"],
-            "recommendation": result.get("recommendation"),
-        }
+        return _finalized_fields(result)
     return {"status": "in_progress", **result}
 
 
@@ -80,9 +87,5 @@ async def get_triage(exception_id: str):
     if pending:
         return {"status": "paused", "pending_approval": pending[0].value}
     if snapshot.values.get("final_status"):
-        return {
-            "status": "finalized",
-            "final_status": snapshot.values["final_status"],
-            "recommendation": snapshot.values.get("recommendation"),
-        }
+        return _finalized_fields(snapshot.values)
     return {"status": "in_progress", **snapshot.values}

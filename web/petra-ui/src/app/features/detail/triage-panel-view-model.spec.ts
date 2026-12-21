@@ -34,10 +34,20 @@ describe('TriagePanelViewModel', () => {
       citations_flagged: [],
       critique: null,
       escalated: false,
+      reconciliation_finding: null,
+      compliance_verdict: null,
+      compliance_flags: [],
     },
   };
 
-  const finalized: TriageStatus = { status: 'finalized', final_status: 'Approved', recommendation: null };
+  const finalized: TriageStatus = {
+    status: 'finalized',
+    final_status: 'Approved',
+    recommendation: null,
+    reconciliation_finding: null,
+    compliance_verdict: null,
+    compliance_flags: [],
+  };
 
   beforeEach(() => {
     const operationsStub = {

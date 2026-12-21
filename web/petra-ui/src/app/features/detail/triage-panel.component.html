@@ -66,6 +66,40 @@
         </p>
       }
 
+      @if (pending.reconciliation_finding) {
+        <h3>Reconciliation</h3>
+        <p>
+          Match status: <strong>{{ pending.reconciliation_finding.match_status }}</strong>
+        </p>
+        @if (pending.reconciliation_finding.mismatches.length > 0) {
+          <p class="triage-panel__flagged">
+            Mismatches: {{ pending.reconciliation_finding.mismatches.join(', ') }}
+          </p>
+        }
+        @if (pending.reconciliation_finding.proposed_correction) {
+          <p>{{ pending.reconciliation_finding.proposed_correction }}</p>
+        }
+      }
+
+      @if (pending.compliance_verdict) {
+        <h3>Compliance review</h3>
+        @if (pending.compliance_verdict === 'block') {
+          <p class="triage-panel__escalated">
+            Compliance verdict: <strong>block</strong>. Informational only - it does not
+            disable or pre-select the decision below.
+          </p>
+        } @else {
+          <p>Compliance verdict: <strong>{{ pending.compliance_verdict }}</strong></p>
+        }
+        @if (pending.compliance_flags.length > 0) {
+          <ul>
+            @for (flag of pending.compliance_flags; track flag.code) {
+              <li><strong>{{ flag.code }}</strong>: {{ flag.detail }}</li>
+            }
+          </ul>
+        }
+      }
+
       <h3>Human decision</h3>
       @let approval = vm.approvalRequest();
 
@@ -117,6 +151,39 @@
       </p>
       @if (status.recommendation) {
         <p>Recommended action was <strong>{{ status.recommendation.action }}</strong>.</p>
+      }
+
+      @if (status.reconciliation_finding) {
+        <h3>Reconciliation</h3>
+        <p>
+          Match status: <strong>{{ status.reconciliation_finding.match_status }}</strong>
+        </p>
+        @if (status.reconciliation_finding.mismatches.length > 0) {
+          <p class="triage-panel__flagged">
+            Mismatches: {{ status.reconciliation_finding.mismatches.join(', ') }}
+          </p>
+        }
+        @if (status.reconciliation_finding.proposed_correction) {
+          <p>{{ status.reconciliation_finding.proposed_correction }}</p>
+        }
+      }
+
+      @if (status.compliance_verdict) {
+        <h3>Compliance review</h3>
+        @if (status.compliance_verdict === 'block') {
+          <p class="triage-panel__escalated">
+            Compliance verdict: <strong>block</strong>.
+          </p>
+        } @else {
+          <p>Compliance verdict: <strong>{{ status.compliance_verdict }}</strong></p>
+        }
+        @if (status.compliance_flags.length > 0) {
+          <ul>
+            @for (flag of status.compliance_flags; track flag.code) {
+              <li><strong>{{ flag.code }}</strong>: {{ flag.detail }}</li>
+            }
+          </ul>
+        }
       }
     }
   }

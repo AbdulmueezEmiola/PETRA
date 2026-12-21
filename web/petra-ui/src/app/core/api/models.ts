@@ -106,6 +106,39 @@ export interface Critique {
   notes: string;
 }
 
+// The reconciliation and compliance-review specialists (add-supervisor-specialist-agents)
+// mirror agents/petra_assistant/reconciliation/schemas.py's ReconciliationFinding and
+// agents/compliance_reviewer/compliance_reviewer/schemas.py's Verdict/Flag field-for-field.
+
+export type MatchStatus = 'exact_match' | 'exact_match_mismatch' | 'near_match' | 'no_match';
+
+export type PostingStatus = 'not_posted' | 'posted' | 'posted_twice';
+
+export interface ExpectedPaymentCandidate {
+  expected_payment_id: string;
+  end_to_end_id: string;
+  client_id: string;
+  amount: number;
+  currency: string;
+  reason: string;
+}
+
+export interface ReconciliationFinding {
+  match_status: MatchStatus;
+  mismatches: string[];
+  candidates: ExpectedPaymentCandidate[];
+  posting_status: PostingStatus;
+  proposed_correction: string | null;
+  evidence_ids: string[];
+}
+
+export type ComplianceVerdict = 'pass' | 'flags' | 'block';
+
+export interface ComplianceFlag {
+  code: string;
+  detail: string;
+}
+
 export interface PendingApproval {
   exception_id: string;
   severity: string;
@@ -115,9 +148,19 @@ export interface PendingApproval {
   citations_flagged: Citation[];
   critique: Critique | null;
   escalated: boolean;
+  reconciliation_finding: ReconciliationFinding | null;
+  compliance_verdict: ComplianceVerdict | null;
+  compliance_flags: ComplianceFlag[];
 }
 
 export type TriageStatus =
   | { status: 'in_progress' }
   | { status: 'paused'; pending_approval: PendingApproval }
-  | { status: 'finalized'; final_status: string; recommendation: Recommendation | null };
+  | {
+      status: 'finalized';
+      final_status: string;
+      recommendation: Recommendation | null;
+      reconciliation_finding: ReconciliationFinding | null;
+      compliance_verdict: ComplianceVerdict | null;
+      compliance_flags: ComplianceFlag[];
+    };
