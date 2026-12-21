@@ -44,7 +44,12 @@ def build_model_client() -> OpenAIChatCompletionClient:
         base_url=os.environ.get(
             "COMPLIANCE_REVIEWER_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/"
         ),
-        api_key=os.environ.get("COMPLIANCE_REVIEWER_API_KEY", ""),
+        # Non-empty even when unset: the installed openai SDK now validates
+        # credentials eagerly in the constructor, not just at call time, so an
+        # empty string here would break client construction itself - and with
+        # it test_api.py's two fully-deterministic /review paths plus /health,
+        # none of which make a real model call (see that file's docstring).
+        api_key=os.environ.get("COMPLIANCE_REVIEWER_API_KEY") or "unset",
         model_info={
             "vision": False,
             "function_calling": False,
