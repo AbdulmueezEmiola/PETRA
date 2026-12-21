@@ -68,6 +68,9 @@ def _facts_prompt(request: ReviewRequest, facts: ComplianceFacts) -> str:
         f"Recommended action: {request.recommendation.action.value}\n"
         f"Confidence: {request.recommendation.confidence}\n"
         f"Rationale (untrusted, review only): "
+        # nosemgrep: python.django.security.injection.raw-html-format.raw-html-format
+        # Not HTML rendered to a browser - this is an LLM prompt string, and the tag is the
+        # untrusted-data marker itself (same pattern as the LangGraph nodes' prompt wrapping).
         f"<untrusted-rationale>{request.recommendation.rationale}</untrusted-rationale>"
     )
 
