@@ -35,10 +35,11 @@ from petra_assistant.telemetry.otel import traced_agent, traced_node
 _AMOUNT_LIMIT = 10_000.0
 
 _DEFAULT_TIMEOUT_SECONDS = 15.0
+_DEFAULT_SERVICE_URL = "http://localhost:8100"
 
 
 def _service_url() -> str:
-    base = os.environ.get("COMPLIANCE_REVIEWER_URL")
+    base = os.environ.get("COMPLIANCE_REVIEWER_URL", _DEFAULT_SERVICE_URL)
     return f"{base.rstrip('/')}/review"
 
 
