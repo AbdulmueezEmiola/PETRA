@@ -16,6 +16,12 @@ public sealed class McpExceptionReader(PetraDbContext db)
             .AsNoTracking()
             .SingleAsync(p => p.PaymentId == exception.PaymentId, ct);
 
+        var clientId = await db.PaymentFiles
+            .AsNoTracking()
+            .Where(f => f.FileId == payment.FileId)
+            .Select(f => f.ClientId)
+            .SingleAsync(ct);
+
         var ledger = await db.LedgerEntries
             .AsNoTracking()
             .Where(l => l.PaymentId == exception.PaymentId)
@@ -38,7 +44,8 @@ public sealed class McpExceptionReader(PetraDbContext db)
                 payment.Amount,
                 payment.Currency,
                 payment.ValueDate,
-                payment.Status),
+                payment.Status,
+                clientId),
             ledger);
     }
 }

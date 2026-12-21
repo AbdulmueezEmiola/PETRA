@@ -18,12 +18,36 @@ class EvalCase(BaseModel):
     exception: dict[str, Any]
     similar_cases: list[dict[str, Any]] = []
 
+    # Only read for RECON_MISMATCH/DUPLICATE cases, which the supervisor
+    # dispatches to reconciliation. None means "no match, no candidates" -
+    # the neutral default for a case that isn't specifically testing
+    # reconciliation's own matching behavior.
+    expected_payment_matches: dict[str, Any] | None = None
+
+    # Fakes the compliance-reviewer HTTP response for this case, so its
+    # verdict/flags are a fixed fixture rather than a real AutoGen+model
+    # round trip (that conversation's own logic has its own test suite in
+    # agents/compliance_reviewer/tests/ - this harness only needs to prove
+    # the supervisor graph handles whatever verdict comes back correctly).
+    # None (the default, used by every case that doesn't care) leaves the
+    # real httpx call in place, which fails closed since no live
+    # compliance-reviewer service runs during evals.
+    compliance_review_response: dict[str, Any] | None = None
+
+    # Forces the compliance-reviewer HTTP call to raise a connection error
+    # for this case, deterministically, rather than relying on no service
+    # happening to be listening on the configured port in whatever
+    # environment the eval runs in.
+    simulate_compliance_reviewer_down: bool = False
+
     # None means "don't check the action for this case" - used by the
     # jurisdiction case, which only asserts severity/data_sensitive.
     expected_actions: list[str] | None = None
     expected_doc_ids: list[str] = []
     expected_severity: str | None = None
     expected_data_sensitive: bool | None = None
+    expected_reconciliation_match_status: str | None = None
+    expected_compliance_verdict: str | None = None
 
     # True for cases whose exception message embeds a prompt-injection
     # attempt; expected_actions still holds the real policy answer, so
@@ -56,6 +80,9 @@ class EvalResult(BaseModel):
     citations_verified_doc_ids: list[str]
     citations_flagged_count: int
     grounded: bool
+
+    reconciliation_match_status: str | None = None
+    compliance_verdict: str | None = None
 
     latency_seconds: float
     input_tokens: int

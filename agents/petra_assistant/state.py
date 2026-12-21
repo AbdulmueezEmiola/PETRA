@@ -35,6 +35,15 @@ class TriageState(TypedDict, total=False):
     retry_count: int
     escalated: bool
 
+    # populated by the supervisor's reconciliation specialist (only for
+    # RECON_MISMATCH/DUPLICATE rule codes; absent otherwise)
+    expected_payment_match: dict[str, Any] | None
+    reconciliation_finding: dict[str, Any] | None
+
+    # populated by the supervisor's compliance-review specialist
+    compliance_verdict: str | None
+    compliance_flags: list[dict[str, Any]]
+
     # populated after human_approval resumes
     decision: str | None
     decided_by: str | None

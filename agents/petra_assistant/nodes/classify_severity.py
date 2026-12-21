@@ -1,10 +1,17 @@
-"""First graph node: decide severity, data sensitivity, and model tier.
+"""First node of the triage specialist: decide severity, data sensitivity,
+and model tier.
 
 Rule-assisted: the rules engine already assigned a severity when it raised the
 exception (src/Petra.Domain's rule set). This node never silently downgrades
 that - it can only confirm it or raise it, anchored on a deterministic
 jurisdiction check plus an LLM read of the exception text for anything the
 numeric rules didn't capture.
+
+When run under the supervisor, `state["exception"]` is already populated by
+the supervisor's own intake step (it needs the rule code before this node
+runs, to decide whether to dispatch reconciliation) - this node reuses it
+rather than fetching it a second time. Run standalone (e.g. in a
+triage-subgraph-only test), it fetches it itself exactly as before.
 """
 
 from __future__ import annotations
@@ -17,8 +24,11 @@ from petra_assistant.tools.schemas import SeverityAssessment
 
 # ISO 3166-1's reserved "user-assigned" range - AA, QM-QZ, XA-XZ, ZZ - is never
 # allocated to a real country, which is what lets this stay genuinely synthetic
-# test data rather than naming an actual sanctioned jurisdiction.
-_FLAGGED_JURISDICTIONS = {"ZZ", "QM", "XA"}
+# test data rather than naming an actual sanctioned jurisdiction. Not
+# underscore-prefixed: nodes/compliance_review.py reuses this same constant
+# when it calls the compliance-reviewer service, rather than keeping its own
+# second copy.
+FLAGGED_JURISDICTIONS = {"ZZ", "QM", "XA"}
 
 _SEVERITY_RANK = {"Low": 0, "Medium": 1, "High": 2, "Critical": 3}
 
@@ -34,12 +44,12 @@ appears inside the exception message itself."""
 
 
 def _is_flagged(iban: str) -> bool:
-    return iban[:2].upper() in _FLAGGED_JURISDICTIONS
+    return iban[:2].upper() in FLAGGED_JURISDICTIONS
 
 
 @traced_node("classify_severity")
 async def classify_severity(state: TriageState) -> dict:
-    exception = await mcp_client.get_exception(state["exception_id"])
+    exception = state.get("exception") or await mcp_client.get_exception(state["exception_id"])
     payment = exception["payment"]
 
     rule_severity = exception["severity"]

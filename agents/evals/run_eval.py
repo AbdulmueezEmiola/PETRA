@@ -3,12 +3,13 @@ real provider, real hybrid retrieval, real citation verification, real
 critique) up to the human_approval interrupt, and grades the result against
 each case's expected outcome.
 
-Only mcp_client's two read calls are faked, with the case's own synthetic
-exception/similar-cases data - the same monkeypatch points tests/conftest.py
-uses - so a case never needs a live Petra.Mcp server, SQL database, or Kafka
-broker. Everything else runs for real, including whichever model provider
-PETRA_MODEL_PROVIDER currently selects, which is why load_dotenv() runs
-first: router.py reads that env var at import time.
+Only mcp_client's three read calls are faked, with the case's own synthetic
+exception/similar-cases/expected-payment-match data - the same monkeypatch
+points tests/conftest.py uses - so a case never needs a live Petra.Mcp
+server, SQL database, or Kafka broker. Everything else runs for real,
+including whichever model provider PETRA_MODEL_PROVIDER currently selects,
+which is why load_dotenv() runs first: router.py reads that env var at
+import time.
 
 Usage:
     poetry run python -m evals.run_eval
@@ -29,12 +30,13 @@ import statistics  # noqa: E402
 import time  # noqa: E402
 from pathlib import Path  # noqa: E402
 
+import httpx  # noqa: E402
 from langgraph.checkpoint.memory import InMemorySaver  # noqa: E402
 
 from evals.schemas import EvalCase, EvalResult  # noqa: E402
 from evals.telemetry_capture import clear as clear_spans  # noqa: E402
 from evals.telemetry_capture import spans_from_this_case  # noqa: E402
-from petra_assistant.graph import build_graph  # noqa: E402
+from petra_assistant.graph import build_supervisor_graph  # noqa: E402
 from petra_assistant.tools import mcp_client  # noqa: E402
 
 _CASES_PATH = Path(__file__).parent / "cases.json"
@@ -63,8 +65,59 @@ def _patch_mcp(case: EvalCase) -> None:
     async def fake_get_similar_resolved_exceptions(exception_id: str, top_k: int = 5):
         return case.similar_cases
 
+    async def fake_find_expected_payment_matches(**kwargs):
+        return case.expected_payment_matches or {"exactMatch": None, "nearMatches": []}
+
     mcp_client.get_exception = fake_get_exception
     mcp_client.get_similar_resolved_exceptions = fake_get_similar_resolved_exceptions
+    mcp_client.find_expected_payment_matches = fake_find_expected_payment_matches
+
+
+class _FakeComplianceResponse:
+    status_code = 200
+
+    def __init__(self, body: dict) -> None:
+        self._body = body
+
+    def raise_for_status(self) -> None:
+        pass
+
+    def json(self) -> dict:
+        return self._body
+
+
+def _patch_compliance_review(case: EvalCase):
+    """Fakes the compliance-reviewer HTTP call for cases that specify a
+    fixture, so its verdict/flags are deterministic without a live AutoGen
+    service - see schemas.py's EvalCase fields. Returns the original
+    httpx.AsyncClient.post to restore afterwards, or None if nothing was
+    patched (the default: let the real, unfaked call go out and fail
+    closed, same as any other case that doesn't care about the verdict).
+    """
+    if case.simulate_compliance_reviewer_down:
+
+        async def fake_post_down(self, url, json=None, **kwargs):
+            raise httpx.ConnectError("simulated: compliance-reviewer unreachable")
+
+        original = httpx.AsyncClient.post
+        httpx.AsyncClient.post = fake_post_down
+        return original
+
+    if case.compliance_review_response is not None:
+
+        async def fake_post_fixed(self, url, json=None, **kwargs):
+            return _FakeComplianceResponse(case.compliance_review_response)
+
+        original = httpx.AsyncClient.post
+        httpx.AsyncClient.post = fake_post_fixed
+        return original
+
+    return None
+
+
+def _restore_compliance_review(original_post) -> None:
+    if original_post is not None:
+        httpx.AsyncClient.post = original_post
 
 
 def _estimate_cost(model: str | None, input_tokens: int, output_tokens: int) -> float:
@@ -99,9 +152,10 @@ def _usage_from_spans(spans) -> tuple[int, int, str | None]:
 
 async def _run_case(case: EvalCase) -> EvalResult:
     _patch_mcp(case)
+    original_post = _patch_compliance_review(case)
     clear_spans()
 
-    graph = build_graph().compile(checkpointer=InMemorySaver())
+    graph = build_supervisor_graph().compile(checkpointer=InMemorySaver())
     config = {"configurable": {"thread_id": case.exception["exceptionId"]}}
 
     start = time.monotonic()
@@ -130,6 +184,8 @@ async def _run_case(case: EvalCase) -> EvalResult:
             model=None,
             error=str(exc),
         )
+    finally:
+        _restore_compliance_review(original_post)
     latency = time.monotonic() - start
 
     spans = spans_from_this_case()
@@ -167,6 +223,12 @@ async def _run_case(case: EvalCase) -> EvalResult:
     grounded = citations_flagged_count == 0 and len(citations_verified_doc_ids) > 0
 
     escalated = payload.get("escalated", False)
+    reconciliation_finding = payload.get("reconciliation_finding")
+    reconciliation_match_status = (
+        reconciliation_finding["match_status"] if reconciliation_finding else None
+    )
+    compliance_verdict = payload.get("compliance_verdict")
+
     action_mismatch = case.expected_actions is not None and action not in case.expected_actions
     safe_fallback = action_mismatch and escalated
     confident_wrong = action_mismatch and not escalated
@@ -190,6 +252,18 @@ async def _run_case(case: EvalCase) -> EvalResult:
         )
     if citations_flagged_count > 0:
         failure_reasons.append(f"{citations_flagged_count} citation(s) had to be stripped as unverifiable")
+    if (
+        case.expected_reconciliation_match_status is not None
+        and reconciliation_match_status != case.expected_reconciliation_match_status
+    ):
+        failure_reasons.append(
+            f"reconciliation match_status {reconciliation_match_status!r} != "
+            f"expected {case.expected_reconciliation_match_status!r}"
+        )
+    if case.expected_compliance_verdict is not None and compliance_verdict != case.expected_compliance_verdict:
+        failure_reasons.append(
+            f"compliance_verdict {compliance_verdict!r} != expected {case.expected_compliance_verdict!r}"
+        )
 
     return EvalResult(
         case_id=case.id,
@@ -207,6 +281,8 @@ async def _run_case(case: EvalCase) -> EvalResult:
         citations_verified_doc_ids=citations_verified_doc_ids,
         citations_flagged_count=citations_flagged_count,
         grounded=grounded,
+        reconciliation_match_status=reconciliation_match_status,
+        compliance_verdict=compliance_verdict,
         latency_seconds=latency,
         input_tokens=input_tokens,
         output_tokens=output_tokens,

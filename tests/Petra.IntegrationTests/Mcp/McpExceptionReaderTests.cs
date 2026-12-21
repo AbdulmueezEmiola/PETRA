@@ -41,6 +41,7 @@ public sealed class McpExceptionReaderTests(McpFixture fx) : IAsyncLifetime
         Assert.NotNull(snapshot);
         Assert.Equal("IBAN_CHECKSUM", snapshot!.RuleCode);
         Assert.Equal("INV-1001", snapshot.Payment.EndToEndId);
+        Assert.Equal("ACME", snapshot.Payment.ClientId);
         Assert.Single(snapshot.Ledger);
     }
 

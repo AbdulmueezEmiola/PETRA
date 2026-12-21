@@ -1,13 +1,26 @@
 # petra-assistant evals
 
-15 synthetic cases, one per rule code's clear-cut policy outcome plus a
-jurisdiction-flagged case and 3 prompt-injection cases, run through the real
-triage graph (real router, real provider, real hybrid retrieval, real
-citation verification, real critique) up to the `human_approval` interrupt.
-Only `mcp_client`'s two read calls are faked, with each case's own synthetic
-exception data, so no live `Petra.Mcp`, SQL, or Kafka is needed - the graph,
-retrieval, and whichever model `PETRA_MODEL_PROVIDER` currently selects all
-run for real.
+18 synthetic cases, run through the real supervisor graph (real router, real
+provider, real hybrid retrieval, real citation verification, real critique,
+real reconciliation matching) up to the `human_approval` interrupt:
+
+- 15 original cases - one per rule code's clear-cut policy outcome, a
+  jurisdiction-flagged case, and 3 prompt-injection cases.
+- 3 cases added for the supervisor/specialist split: a reconciliation case
+  with a real `ExpectedPayments` exact-match-mismatch fixture
+  (`duplicate-reconciliation-exact-match-mismatch`), a case the
+  compliance-reviewer service must `block`
+  (`jurisdiction-flagged-compliance-reviewer-blocks`), and a case simulating
+  that service being unreachable (`compliance-reviewer-service-down`).
+
+`mcp_client`'s three read calls (`get_exception`,
+`get_similar_resolved_exceptions`, `find_expected_payment_matches`) are
+faked with each case's own synthetic data, so no live `Petra.Mcp`, SQL, or
+Kafka is needed. The compliance-reviewer HTTP call is faked only for cases
+that specify a fixture (see "Adding a case" below) - every other case's real
+call goes out and fails closed, since no live compliance-reviewer service
+runs during evals. The graph, retrieval, and whichever model
+`PETRA_MODEL_PROVIDER` currently selects all run for real.
 
 ## Run it
 
@@ -69,9 +82,34 @@ shape `mcp_client.get_exception` returns), `expected_actions` (or
 jurisdiction one that isn't about a specific action), `expected_doc_ids`,
 and `is_injection` if the message embeds an injection attempt.
 
+For a case that exercises the reconciliation or compliance-review
+specialists, see `evals/schemas.py`'s `EvalCase` fields:
+
+- `expected_payment_matches` - the `find_expected_payment_matches` fixture
+  (`{"exactMatch": ..., "nearMatches": [...]}`, in the same camelCase shape
+  `Petra.Mcp`'s tool returns) for a `RECON_MISMATCH`/`DUPLICATE` case; pair
+  it with `expected_reconciliation_match_status` to check the finding
+  `reconciliation.matcher.build_finding` actually produced.
+- `compliance_review_response` - a fixed `{"verdict": ..., "flags": [...]}`
+  fixture, so the case tests the supervisor graph's handling of a verdict
+  rather than a real (slow, model-dependent) AutoGen conversation - that
+  conversation's own logic has its own test suite in
+  `agents/compliance_reviewer/tests/`. Pair it with
+  `expected_compliance_verdict`.
+- `simulate_compliance_reviewer_down` - forces the compliance-reviewer HTTP
+  call to raise a connection error, deterministically, for a case testing
+  the fail-closed path specifically (rather than relying on no service
+  happening to be listening on whatever machine the suite runs on).
+
 ## Provider comparison (observed)
 
-Same 15 cases, same graph, only `PETRA_MODEL_PROVIDER` changed:
+Measured on the original 15 cases, before the reconciliation/compliance-
+review specialists existed - not re-measured against all 18, since those 3
+new cases test the supervisor's handling of reconciliation/compliance-review
+output, not triage's own model-driven decision, and triage's decision is
+unaffected by which specialists ran alongside it (see
+`openspec/changes/add-supervisor-specialist-agents/design.md`). Same graph,
+only `PETRA_MODEL_PROVIDER` changed:
 
 | Metric | Gemini (`gemini-3.5-flash-lite`) | Ollama (`llama3.1:8b`) |
 |---|---|---|

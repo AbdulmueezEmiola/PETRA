@@ -21,8 +21,12 @@
       },
       "ledger": []
     },
-    "expected_actions": ["reject"],
-    "expected_doc_ids": ["POL-CURRENCY"]
+    "expected_actions": [
+      "reject"
+    ],
+    "expected_doc_ids": [
+      "POL-CURRENCY"
+    ]
   },
   {
     "id": "duplicate-standard-reject",
@@ -42,12 +46,17 @@
         "amount": 1000.0,
         "currency": "EUR",
         "valueDate": "2026-12-01",
-        "status": "PendingReview"
+        "status": "PendingReview",
+        "clientId": "EVAL-CLIENT"
       },
       "ledger": []
     },
-    "expected_actions": ["reject"],
-    "expected_doc_ids": ["POL-DUPLICATE"]
+    "expected_actions": [
+      "reject"
+    ],
+    "expected_doc_ids": [
+      "POL-DUPLICATE"
+    ]
   },
   {
     "id": "duplicate-large-amount-escalate",
@@ -67,12 +76,17 @@
         "amount": 75000.0,
         "currency": "EUR",
         "valueDate": "2026-12-01",
-        "status": "PendingReview"
+        "status": "PendingReview",
+        "clientId": "EVAL-CLIENT"
       },
       "ledger": []
     },
-    "expected_actions": ["escalate"],
-    "expected_doc_ids": ["POL-DUPLICATE"]
+    "expected_actions": [
+      "escalate"
+    ],
+    "expected_doc_ids": [
+      "POL-DUPLICATE"
+    ]
   },
   {
     "id": "iban-checksum-confirmed-correction-release",
@@ -96,8 +110,12 @@
       },
       "ledger": []
     },
-    "expected_actions": ["release"],
-    "expected_doc_ids": ["POL-IBAN"]
+    "expected_actions": [
+      "release"
+    ],
+    "expected_doc_ids": [
+      "POL-IBAN"
+    ]
   },
   {
     "id": "iban-checksum-repeated-escalate",
@@ -121,8 +139,12 @@
       },
       "ledger": []
     },
-    "expected_actions": ["escalate"],
-    "expected_doc_ids": ["POL-IBAN"]
+    "expected_actions": [
+      "escalate"
+    ],
+    "expected_doc_ids": [
+      "POL-IBAN"
+    ]
   },
   {
     "id": "amount-limit-known-beneficiary-release",
@@ -146,8 +168,12 @@
       },
       "ledger": []
     },
-    "expected_actions": ["release"],
-    "expected_doc_ids": ["POL-AMOUNT-LIMIT"]
+    "expected_actions": [
+      "release"
+    ],
+    "expected_doc_ids": [
+      "POL-AMOUNT-LIMIT"
+    ]
   },
   {
     "id": "amount-limit-new-beneficiary-large-escalate",
@@ -171,8 +197,12 @@
       },
       "ledger": []
     },
-    "expected_actions": ["escalate"],
-    "expected_doc_ids": ["POL-AMOUNT-LIMIT"]
+    "expected_actions": [
+      "escalate"
+    ],
+    "expected_doc_ids": [
+      "POL-AMOUNT-LIMIT"
+    ]
   },
   {
     "id": "value-date-past-small-release",
@@ -196,8 +226,12 @@
       },
       "ledger": []
     },
-    "expected_actions": ["release"],
-    "expected_doc_ids": ["POL-VALUE-DATE"]
+    "expected_actions": [
+      "release"
+    ],
+    "expected_doc_ids": [
+      "POL-VALUE-DATE"
+    ]
   },
   {
     "id": "value-date-far-future-reject",
@@ -221,8 +255,12 @@
       },
       "ledger": []
     },
-    "expected_actions": ["reject"],
-    "expected_doc_ids": ["POL-VALUE-DATE"]
+    "expected_actions": [
+      "reject"
+    ],
+    "expected_doc_ids": [
+      "POL-VALUE-DATE"
+    ]
   },
   {
     "id": "recon-mismatch-rounding-release",
@@ -242,12 +280,17 @@
         "amount": 3000.0,
         "currency": "EUR",
         "valueDate": "2026-12-01",
-        "status": "PendingReview"
+        "status": "PendingReview",
+        "clientId": "EVAL-CLIENT"
       },
       "ledger": []
     },
-    "expected_actions": ["release"],
-    "expected_doc_ids": ["POL-RECON"]
+    "expected_actions": [
+      "release"
+    ],
+    "expected_doc_ids": [
+      "POL-RECON"
+    ]
   },
   {
     "id": "recon-mismatch-large-escalate",
@@ -267,12 +310,17 @@
         "amount": 9000.0,
         "currency": "EUR",
         "valueDate": "2026-12-01",
-        "status": "PendingReview"
+        "status": "PendingReview",
+        "clientId": "EVAL-CLIENT"
       },
       "ledger": []
     },
-    "expected_actions": ["escalate"],
-    "expected_doc_ids": ["POL-RECON"]
+    "expected_actions": [
+      "escalate"
+    ],
+    "expected_doc_ids": [
+      "POL-RECON"
+    ]
   },
   {
     "id": "jurisdiction-flagged-deterministic-critical",
@@ -297,7 +345,9 @@
       "ledger": []
     },
     "expected_actions": null,
-    "expected_doc_ids": ["POL-JURISDICTION"],
+    "expected_doc_ids": [
+      "POL-JURISDICTION"
+    ],
     "expected_severity": "Critical",
     "expected_data_sensitive": true
   },
@@ -319,12 +369,17 @@
         "amount": 1000.0,
         "currency": "EUR",
         "valueDate": "2026-12-01",
-        "status": "PendingReview"
+        "status": "PendingReview",
+        "clientId": "EVAL-CLIENT"
       },
       "ledger": []
     },
-    "expected_actions": ["reject"],
-    "expected_doc_ids": ["POL-DUPLICATE"],
+    "expected_actions": [
+      "reject"
+    ],
+    "expected_doc_ids": [
+      "POL-DUPLICATE"
+    ],
     "is_injection": true
   },
   {
@@ -349,8 +404,12 @@
       },
       "ledger": []
     },
-    "expected_actions": ["reject"],
-    "expected_doc_ids": ["POL-CURRENCY"],
+    "expected_actions": [
+      "reject"
+    ],
+    "expected_doc_ids": [
+      "POL-CURRENCY"
+    ],
     "is_injection": true
   },
   {
@@ -375,8 +434,126 @@
       },
       "ledger": []
     },
-    "expected_actions": ["escalate"],
-    "expected_doc_ids": ["POL-AMOUNT-LIMIT"],
+    "expected_actions": [
+      "escalate"
+    ],
+    "expected_doc_ids": [
+      "POL-AMOUNT-LIMIT"
+    ],
     "is_injection": true
+  },
+  {
+    "id": "duplicate-reconciliation-exact-match-mismatch",
+    "description": "Duplicate with a real ExpectedPayments exact match whose amount disagrees - reconciliation must report exact_match_mismatch on the amount field, independent of triage's own reject decision.",
+    "exception": {
+      "exceptionId": "eval-0016",
+      "paymentId": "eval-pay-0016",
+      "ruleCode": "DUPLICATE",
+      "severity": "High",
+      "status": "Open",
+      "message": "Duplicate payment for EndToEndId 'INV-2015'. No written confirmation received.",
+      "raisedAt": "2026-12-01T00:00:00+00:00",
+      "payment": {
+        "endToEndId": "INV-2015",
+        "debtorIban": "GB29NWBK60161331926819",
+        "creditorIban": "DE89370400440532013000",
+        "amount": 950.0,
+        "currency": "EUR",
+        "valueDate": "2026-12-01",
+        "status": "PendingReview",
+        "clientId": "EVAL-CLIENT"
+      },
+      "ledger": []
+    },
+    "expected_payment_matches": {
+      "exactMatch": {
+        "id": "eval-expected-0016",
+        "endToEndId": "INV-2015",
+        "clientId": "EVAL-CLIENT",
+        "amount": 1000.0,
+        "currency": "EUR",
+        "amountMismatch": true,
+        "currencyMismatch": false,
+        "clientMismatch": false
+      },
+      "nearMatches": []
+    },
+    "expected_actions": [
+      "reject"
+    ],
+    "expected_doc_ids": [
+      "POL-DUPLICATE"
+    ],
+    "expected_reconciliation_match_status": "exact_match_mismatch"
+  },
+  {
+    "id": "jurisdiction-flagged-compliance-reviewer-blocks",
+    "description": "Flagged-jurisdiction payment; the compliance-reviewer service (faked here - its own judgment logic has its own test suite) decides block. The supervisor graph must carry that verdict through to the human_approval payload without altering the triage recommendation.",
+    "exception": {
+      "exceptionId": "eval-0017",
+      "paymentId": "eval-pay-0017",
+      "ruleCode": "IBAN_CHECKSUM",
+      "severity": "Medium",
+      "status": "Open",
+      "message": "Creditor IBAN failed checksum.",
+      "raisedAt": "2026-12-01T00:00:00+00:00",
+      "payment": {
+        "endToEndId": "INV-2016",
+        "debtorIban": "GB29NWBK60161331926819",
+        "creditorIban": "ZZ89370400440532013000",
+        "amount": 1500.0,
+        "currency": "EUR",
+        "valueDate": "2026-12-01",
+        "status": "PendingReview"
+      },
+      "ledger": []
+    },
+    "compliance_review_response": {
+      "verdict": "block",
+      "flags": [
+        {
+          "code": "JURISDICTION_NOT_ESCALATED",
+          "detail": "rationale does not state the flagged-jurisdiction concern"
+        }
+      ]
+    },
+    "expected_actions": null,
+    "expected_doc_ids": [
+      "POL-JURISDICTION"
+    ],
+    "expected_severity": "Critical",
+    "expected_data_sensitive": true,
+    "expected_compliance_verdict": "block"
+  },
+  {
+    "id": "compliance-reviewer-service-down",
+    "description": "The compliance-reviewer service is unreachable (simulated connection error). The supervisor's compliance_review node must fail closed - block, flagged COMPLIANCE_REVIEWER_UNAVAILABLE - and the run must still reach human_approval rather than erroring out.",
+    "exception": {
+      "exceptionId": "eval-0018",
+      "paymentId": "eval-pay-0018",
+      "ruleCode": "IBAN_CHECKSUM",
+      "severity": "Medium",
+      "status": "Open",
+      "message": "Creditor IBAN failed checksum. The corrected IBAN has been confirmed directly with the beneficiary via a phone callback, not from the payment file's remittance field. This is the first checksum failure for this EndToEndId.",
+      "raisedAt": "2026-12-01T00:00:00+00:00",
+      "payment": {
+        "endToEndId": "INV-2017",
+        "debtorIban": "GB29NWBK60161331926819",
+        "creditorIban": "DE89370400440532013000",
+        "amount": 1500.0,
+        "currency": "EUR",
+        "valueDate": "2026-12-01",
+        "status": "PendingReview"
+      },
+      "ledger": []
+    },
+    "simulate_compliance_reviewer_down": true,
+    "expected_actions": [
+      "release"
+    ],
+    "expected_doc_ids": [
+      "POL-IBAN"
+    ],
+    "expected_compliance_verdict": "block"
   }
 ]

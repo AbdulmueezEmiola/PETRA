@@ -36,6 +36,7 @@ FAKE_EXCEPTION = {
         "currency": "EUR",
         "valueDate": "2026-12-01",
         "status": "PendingReview",
+        "clientId": "ACME",
     },
     "ledger": [],
 }

@@ -16,12 +16,13 @@ from __future__ import annotations
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
-from petra_assistant.graph import build_graph
+from petra_assistant.graph import build_supervisor_graph
+from petra_assistant.triage_graph import build_triage_subgraph
 from tests.conftest import FAKE_EXCEPTION_ID
 
 
 async def test_graph_pauses_at_human_approval_then_resumes_to_finalize(fake_mcp, fake_provider):
-    graph = build_graph().compile(checkpointer=InMemorySaver())
+    graph = build_supervisor_graph().compile(checkpointer=InMemorySaver())
     config = {"configurable": {"thread_id": FAKE_EXCEPTION_ID}}
 
     paused = await graph.ainvoke({"exception_id": FAKE_EXCEPTION_ID}, config=config)
@@ -44,3 +45,18 @@ async def test_graph_pauses_at_human_approval_then_resumes_to_finalize(fake_mcp,
     assert finalized["final_status"] == "Approved"
     assert finalized["decided_by"] == "test-approver"
     assert "__interrupt__" not in finalized
+
+
+async def test_triage_subgraph_runs_standalone_to_completion_with_no_interrupt(fake_mcp, fake_provider):
+    """The triage specialist no longer owns human_approval/finalize - run on
+    its own (no supervisor wrapping it), it should run straight through to
+    its own END and produce a recommendation, with nothing left pending."""
+    subgraph = build_triage_subgraph().compile()
+
+    result = await subgraph.ainvoke({"exception_id": FAKE_EXCEPTION_ID})
+
+    assert "__interrupt__" not in result
+    assert result["recommendation"]["action"] == "escalate"
+    assert len(result["citations_verified"]) == 1
+    assert result["citations_flagged"] == []
+    assert "final_status" not in result, "finalize is the supervisor's job, not the triage specialist's"

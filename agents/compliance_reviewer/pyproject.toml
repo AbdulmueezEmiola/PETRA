@@ -1,0 +1,31 @@
+[tool.poetry]
+name = "petra-compliance-reviewer"
+version = "0.1.0"
+description = "PETRA's compliance-review specialist: a self-contained AutoGen service the triage supervisor calls over HTTP. No database, MCP, or Kafka access - everything it needs arrives in one request; its only output is a pass/flags/block verdict, never a rewritten recommendation."
+authors = ["PETRA"]
+package-mode = true
+packages = [{ include = "compliance_reviewer" }]
+
+[tool.poetry.dependencies]
+python = ">=3.11,<3.15"
+autogen-agentchat = "0.7.5"
+autogen-ext = { extras = ["openai"], version = "0.7.5" }
+fastapi = "0.168.0"
+uvicorn = { extras = ["standard"], version = "^0.38" }
+pydantic = "^2.9"
+python-dotenv = "^1.0"
+opentelemetry-sdk = "1.46.1"
+opentelemetry-exporter-otlp-proto-http = "1.46.1"
+opentelemetry-instrumentation-fastapi = "0.67b1"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^8.3"
+pytest-asyncio = "^0.25"
+httpx = "^0.28"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

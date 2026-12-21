@@ -19,7 +19,7 @@ from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor  # noqa: E
 
 from petra_assistant.api.kafka_resume import start_resume_consumer, stop_resume_consumer  # noqa: E402
 from petra_assistant.checkpoint.redis_checkpointer import redis_checkpointer  # noqa: E402
-from petra_assistant.graph import build_graph  # noqa: E402
+from petra_assistant.graph import build_supervisor_graph  # noqa: E402
 from petra_assistant.telemetry.otel import setup_telemetry  # noqa: E402
 
 setup_telemetry()
@@ -28,7 +28,7 @@ setup_telemetry()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     async with redis_checkpointer() as checkpointer:
-        app.state.graph = build_graph().compile(checkpointer=checkpointer)
+        app.state.graph = build_supervisor_graph().compile(checkpointer=checkpointer)
         consumer_task = start_resume_consumer(app.state.graph)
         try:
             yield

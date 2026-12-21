@@ -4,6 +4,7 @@ using Petra.Infrastructure.Persistence;
 using Petra.Infrastructure.Queue;
 using Petra.Infrastructure.Telemetry;
 using Petra.Mcp.Exceptions;
+using Petra.Mcp.Reconciliation;
 using Petra.Mcp.SemanticMemory;
 using StackExchange.Redis;
 
@@ -18,6 +19,7 @@ builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
 builder.Services.AddSingleton<IExceptionQueue, RedisExceptionQueue>();
 
 builder.Services.AddScoped<McpExceptionReader>();
+builder.Services.AddScoped<McpReconciliationReader>();
 builder.Services.AddScoped<ResolvedExceptionCorpus>();
 
 builder.Services.AddMcpServer()

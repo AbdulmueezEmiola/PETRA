@@ -18,7 +18,8 @@ public sealed record PaymentSnapshot(
     decimal Amount,
     string Currency,
     DateOnly ValueDate,
-    string Status);
+    string Status,
+    string ClientId);
 
 public sealed record LedgerEntrySnapshot(
     Guid EntryId,
