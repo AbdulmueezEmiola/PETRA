@@ -85,6 +85,14 @@ stages:
               testResultsFiles: "**/*.trx"
 
       - job: AgentTests
+        variables:
+          # Python fully buffers stdout when it isn't an interactive
+          # terminal (exactly the case for a pipeline's script task), so
+          # without this, none of pytest's or evals.gate's output appears
+          # in the live log until the whole step finishes - a long-running
+          # step (the Gemini-backed eval gate, in particular) looks hung
+          # rather than just slow.
+          PYTHONUNBUFFERED: "1"
         steps:
           - checkout: self
           - task: UsePythonVersion@0
