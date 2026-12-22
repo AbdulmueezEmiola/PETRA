@@ -51,7 +51,20 @@ eval-gate quota on a change the agent can't be affected by.
    on every push - a deliberate choice to make deliberately, not a one-line
    edit to make lightly.
 
-3. **Make the `ghcr.io` packages public** once the first push succeeds
+3. **Image signing service connection**: `BuildAndPushImages` signs every
+   image with `cosign` against an Azure Key Vault-held key, authenticated via
+   an Azure DevOps **service connection** named `petra-image-signing-kv`
+   (Project Settings → Service connections → New → Azure Resource Manager →
+   Workload identity federation, identity type Managed Identity), pointed at
+   the `id-image-signing` managed identity that
+   `deploy/bicep/image-signing/main.bicep` provisions. That Bicep is deployed
+   separately (`az deployment group create`), not by this pipeline - it's
+   deliberately standalone, independent of Sprint 6 Phase C's cutover, which
+   doesn't exist yet (see `openspec/changes/close-ci-eval-gate-gaps/design.md`).
+   No secret variable is needed here: the service connection authenticates
+   via OIDC, and the managed identity already holds the Key Vault Crypto User
+   role scoped to just the signing key.
+4. **Make the `ghcr.io` packages public** once the first push succeeds
    (Package settings on github.com → Change visibility). `BuildAndPushImages`
    switches `imagePullPolicy` from `Never` to `IfNotPresent` in
    `petra-gitops` (see `scripts/bump-gitops-tags.sh`) - `kind` actually
@@ -119,11 +132,56 @@ docker run -d --name jenkins \
   scanned with Trivy (`--severity CRITICAL --ignore-unfixed` - a deliberate
   bar: HIGH findings in third-party base-image OS packages are common and
   not something this project can act on directly, so CRITICAL-with-a-fix is
-  the actionable threshold) before being pushed.
+  the actionable threshold) before being pushed, then signed with `cosign`
+  against the Azure Key Vault-held key (see "Verifying a signed image"
+  below) - a failed sign fails the stage, the same as a failed scan or push.
 - **Update GitOps** - the actual deploy trigger: commits the new tags into
   `petra-gitops`, which Argo CD is watching (see
   `deploy/k8s/README.md`'s "Git source" section for why that's a separate
   repo at all).
+
+## Verifying a signed image
+
+Every image this pipeline pushes to `ghcr.io` is signed with `cosign`
+against a key held in Azure Key Vault (`kv-sign-knqxgyy5sjkfw`, key
+`cosign-signing-key` - see `deploy/bicep/image-signing/main.bicep`). The
+vault never hands out the private key; verification only ever needs the
+public half.
+
+**If you have Azure AD read access to the key** (anyone granted Key Vault
+Crypto User or similar on it - this isn't the default for an outside
+verifier):
+
+```bash
+cosign verify --key azurekms://kv-sign-knqxgyy5sjkfw.vault.azure.net/cosign-signing-key \
+  ghcr.io/abdulmueezemiola/<image>:<tag>
+```
+
+This resolves to whichever key version is current, which is correct for
+anything signed since the most recent rotation.
+
+**Fully offline, no Azure account needed at all** - export the public key
+once and verify against the file:
+
+```bash
+cosign public-key --key azurekms://kv-sign-knqxgyy5sjkfw.vault.azure.net/cosign-signing-key > cosign.pub
+cosign verify --key cosign.pub ghcr.io/abdulmueezemiola/<image>:<tag>
+```
+
+Either command fails clearly against an image this pipeline didn't push, or
+one whose content changed after signing - that's the whole point.
+
+**Rotation**: the key auto-rotates every 28 days (Key Vault's minimum
+allowed interval for a creation-based rotation policy) with no action
+needed to keep signing new images working. The one thing to remember:
+rotation creates a *new version* of the key, not a new key, and an image
+signed before the most recent rotation was signed with the *previous*
+version. The unversioned `azurekms://.../cosign-signing-key` form above
+always resolves to the current version, so it verifies anything signed
+since the last rotation but **not** anything older - for that, export and
+verify against that specific version's public key instead
+(`azurekms://.../cosign-signing-key/<version>`, found via `az keyvault key
+list-versions`).
 
 ## Local validation (no Azure DevOps account needed)
 

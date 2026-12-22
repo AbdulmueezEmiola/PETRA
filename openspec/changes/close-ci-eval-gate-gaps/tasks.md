@@ -27,11 +27,14 @@
 
 ## 5. Sign pushed images
 
-- [ ] 5.1 Add a `cosign` installation step and a keyless-signing step (OIDC/Fulcio, no stored private key or new secret variable) to the `BuildAndPushImages` job in `pipelines/azure-pipelines.yml`, invoked inside `build_scan_push` immediately after each `docker push`, signing that image's digest. Verify with the same YAML parse check.
-- [ ] 5.2 Document in `pipelines/README.md` how to verify a pulled image's signature (the `cosign verify` command and what identity/issuer to check against), under a new bullet in "What each stage does" or its own short section. Verify by reading the section.
-- [ ] 5.3 Verify against a real pipeline run: after `BuildAndPushImages` pushes at least one image, run the documented `cosign verify` command locally against that image tag and confirm it succeeds; run it against an unrelated, unsigned public image and confirm it fails.
+- [x] 5.1 Write a standalone Bicep template (e.g. `deploy/bicep/image-signing/`, independent of Sprint 6 Phase C's not-yet-written cutover - see design.md) defining: an RBAC-mode Key Vault, one signing key (a cosign-supported key type) with a native rotation policy (minimum 28-day interval), a new User-Assigned Managed Identity, and an RBAC role assignment granting that identity Key Vault Crypto User (sign) on just that key. Verify with `az bicep build`.
+- [x] 5.2 Deploy that template to a live resource group (region `francecentral`, falling back to `northcentralus`/`denmarkeast`/`belgiumcentral`/`germanywestcentral` per CLAUDE.md §6 if needed) to create the real Key Vault, signing key, and managed identity. (Managed-identity creation on this subscription is already live-tested and confirmed working, 2026-12-22.)
+- [x] 5.3 Create an Azure DevOps ARM service connection in the `ABDUL-PETRA`/`PETRA` project using Workload Identity Federation backed by the managed identity from 5.2, scoped to just that key's sign permission.
+- [x] 5.4 Add a `cosign` installation step and a signing step using `cosign sign --key azurekms://<vault>.vault.azure.net/<key>` (authenticated via the service connection from 5.3) to the `BuildAndPushImages` job in `pipelines/azure-pipelines.yml`, invoked inside `build_scan_push` immediately after each `docker push`, signing that image's digest. Verify with the same YAML parse check.
+- [x] 5.5 Document in `pipelines/README.md` how to verify a pulled image's signature (the `cosign verify --key azurekms://...` command) and the key's rotation policy/cadence, under a new bullet in "What each stage does" or its own short section. Verify by reading the section.
+- [ ] 5.6 Verify against a real pipeline run: after `BuildAndPushImages` pushes at least one image, run the documented `cosign verify` command locally against that image tag and confirm it succeeds; run it against an unrelated, unsigned public image and confirm it fails.
 
 ## Workflow follow-up
 
-- Archive this change once 1.3's case-count check, 2.2's gate pass/fail check, and the real-pipeline verifications in 3.3, 4.3, and 5.3 have all been observed passing (or a genuine, explained gap has been triaged and accepted) on the real Azure DevOps project.
+- Archive this change once 1.3's case-count check, 2.2's gate pass/fail check, and the real-pipeline verifications in 3.3, 4.3, and 5.6 have all been observed passing (or a genuine, explained gap has been triaged and accepted) on the real Azure DevOps project.
 - Verify the archived result against `openspec/specs/ci-eval-gate/spec.md`, `openspec/specs/eval-suite-coverage/spec.md`, and `openspec/specs/ci-image-signing/spec.md`.
