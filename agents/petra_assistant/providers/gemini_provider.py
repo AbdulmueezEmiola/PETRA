@@ -35,6 +35,14 @@ _DEFAULT_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 _MAX_JSON_RETRIES = 2
 _MAX_RATE_LIMIT_RETRIES = 3
 _DEFAULT_RATE_LIMIT_BACKOFF_SECONDS = 20.0
+# Same env var fallback_provider.py's PETRA_PROVIDER_TIMEOUT_SECONDS already
+# uses, for one shared "how long is a model call allowed to take" knob.
+# genai.Client() has no timeout of its own (confirmed by tracing through
+# google.genai._api_client - an unset HttpOptions.timeout reaches the
+# underlying httpx/aiohttp client as timeout=None), so a truly hung call
+# (no response, no error) would otherwise wait forever with nothing to
+# retry and nothing to print.
+_CALL_TIMEOUT_SECONDS = float(os.environ.get("PETRA_PROVIDER_TIMEOUT_SECONDS", "60"))
 
 
 def _retry_delay_seconds(exc: genai_errors.APIError) -> float:
@@ -74,23 +82,43 @@ class GeminiProvider:
             input_tokens = 0
             output_tokens = 0
             json_attempts = 0
-            rate_limit_retries = 0
+            transient_retries = 0
 
             while json_attempts < _MAX_JSON_RETRIES:
                 try:
-                    response = await self._client.aio.models.generate_content(
-                        model=self._model,
-                        contents=f"{system}\n\n{user}",
-                        config={
-                            "response_mime_type": "application/json",
-                            "response_json_schema": schema.model_json_schema(),
-                        },
+                    response = await asyncio.wait_for(
+                        self._client.aio.models.generate_content(
+                            model=self._model,
+                            contents=f"{system}\n\n{user}",
+                            config={
+                                "response_mime_type": "application/json",
+                                "response_json_schema": schema.model_json_schema(),
+                            },
+                        ),
+                        timeout=_CALL_TIMEOUT_SECONDS,
                     )
-                except genai_errors.APIError as exc:
-                    if exc.code in (429, 500, 503) and rate_limit_retries < _MAX_RATE_LIMIT_RETRIES:
-                        rate_limit_retries += 1
-                        delay = _retry_delay_seconds(exc)
-                        span.add_event(f"{exc.code} from Gemini, retry {rate_limit_retries} after {delay:.0f}s")
+                except (genai_errors.APIError, TimeoutError) as exc:
+                    is_timeout = isinstance(exc, TimeoutError)
+                    retryable = is_timeout or exc.code in (429, 500, 503)
+                    if retryable and transient_retries < _MAX_RATE_LIMIT_RETRIES:
+                        transient_retries += 1
+                        if is_timeout:
+                            delay = _DEFAULT_RATE_LIMIT_BACKOFF_SECONDS
+                            reason = f"no response within {_CALL_TIMEOUT_SECONDS:.0f}s"
+                        else:
+                            delay = _retry_delay_seconds(exc)
+                            reason = f"{exc.code} from Gemini"
+                        # Also a plain print, not just a span event: a CI log has
+                        # no Jaeger to read spans from, and asyncio.sleep below
+                        # produces zero stdout on its own - without this, a hung
+                        # call or a long suggested retryDelay looks identical to
+                        # a genuine hang.
+                        print(
+                            f"[gemini_provider] {reason}, retry "
+                            f"{transient_retries}/{_MAX_RATE_LIMIT_RETRIES} after {delay:.0f}s",
+                            flush=True,
+                        )
+                        span.add_event(f"{reason}, retry {transient_retries} after {delay:.0f}s")
                         await asyncio.sleep(delay)
                         continue
                     span.record_exception(exc)
