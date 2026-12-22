@@ -43,6 +43,15 @@ _DEFAULT_RATE_LIMIT_BACKOFF_SECONDS = 20.0
 # (no response, no error) would otherwise wait forever with nothing to
 # retry and nothing to print.
 _CALL_TIMEOUT_SECONDS = float(os.environ.get("PETRA_PROVIDER_TIMEOUT_SECONDS", "60"))
+# Google's RetryInfo.retryDelay on a 429 can legitimately be enormous under a
+# genuinely exhausted quota (observed live: ~5798s, i.e. ~96 minutes) - with
+# 3 retries that's nearly 5 hours for one call before even giving up.
+# Retrying sooner than suggested won't make a truly exhausted quota succeed,
+# but failing fast and loud within a few minutes is far more useful for a CI
+# gate than silently (even if now visibly) sleeping out a multi-hour delay -
+# the recovery story either way is "re-run once the provider recovers", per
+# design.md's accepted rate-limiting risk.
+_MAX_RETRY_BACKOFF_SECONDS = 30.0
 
 
 def _retry_delay_seconds(exc: genai_errors.APIError) -> float:
@@ -106,8 +115,14 @@ class GeminiProvider:
                             delay = _DEFAULT_RATE_LIMIT_BACKOFF_SECONDS
                             reason = f"no response within {_CALL_TIMEOUT_SECONDS:.0f}s"
                         else:
-                            delay = _retry_delay_seconds(exc)
+                            suggested_delay = _retry_delay_seconds(exc)
+                            delay = min(suggested_delay, _MAX_RETRY_BACKOFF_SECONDS)
                             reason = f"{exc.code} from Gemini"
+                            if suggested_delay > delay:
+                                reason += (
+                                    f" (Gemini suggested {suggested_delay:.0f}s, "
+                                    f"capped to {delay:.0f}s)"
+                                )
                         # Also a plain print, not just a span event: a CI log has
                         # no Jaeger to read spans from, and asyncio.sleep below
                         # produces zero stdout on its own - without this, a hung
