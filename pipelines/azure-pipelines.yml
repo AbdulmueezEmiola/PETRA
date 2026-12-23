@@ -169,7 +169,13 @@ stages:
           - script: echo "$(GHCR_PAT)" | docker login ghcr.io -u $(ghcrOwner) --password-stdin
             displayName: "Log in to ghcr.io"
           - script: |
-              curl -sSfL -o cosign https://github.com/sigstore/cosign/releases/latest/download/cosign-linux-amd64
+              # Pinned, not /latest/: this project has hit the floating-dependency
+              # bug once already (NuGet defaulting to a newer, incompatible EF Core
+              # line - see CLAUDE.md), and cosign's own 3.x line made a breaking
+              # change to how --tlog-upload interacts with signing config (see the
+              # cosign sign step below) - exactly the class of break an unpinned
+              # "latest" silently reintroduces on any future cosign release.
+              curl -sSfL -o cosign https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64
               chmod +x cosign
               sudo mv cosign /usr/local/bin/cosign
               cosign version
@@ -235,7 +241,15 @@ stages:
                   # deliberately doesn't depend on (the whole reason this is Key Vault
                   # signing, not keyless - see design.md). Skip it, don't just ignore it
                   # on verify.
-                  cosign sign --key "azurekms://$(signingKeyVaultName).vault.azure.net/$(signingKeyName)" --tlog-upload=false --yes "$tag"
+                  #
+                  # --use-signing-config=false: cosign 3.x defaults --use-signing-config
+                  # to true even when it's never passed, and that default alone conflicts
+                  # with --tlog-upload=false ("is not supported with --signing-config or
+                  # --use-signing-config" - see cmd/cosign/cli/signcommon/common.go in
+                  # sigstore/cosign). Disabling it drops back to the legacy flow, which
+                  # never contacts Fulcio/Rekor anyway since this signs with a static KMS
+                  # key, not an OIDC-issued cert.
+                  cosign sign --key "azurekms://$(signingKeyVaultName).vault.azure.net/$(signingKeyName)" --tlog-upload=false --use-signing-config=false --yes "$tag"
                   docker rmi -f "$tag" >/dev/null
                 }
 
