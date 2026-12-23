@@ -17,7 +17,7 @@
 
 - [x] 3.1 Add a `pr:` trigger block to `pipelines/azure-pipelines.yml` with `paths: include: [agents/*, pipelines/azure-pipelines.yml]`, alongside the existing unconditional `trigger: branches: include: [master]` push trigger. Verify with `python3 -c "import yaml; yaml.safe_load(open('pipelines/azure-pipelines.yml'))"`.
 - [x] 3.2 Update `pipelines/README.md` to document that pull requests only trigger a pipeline run when they touch `agents/` or the pipeline definition itself, while pushes to `master` always run the full pipeline regardless of changed paths. Verify by reading the updated section against the YAML.
-- [ ] 3.3 Verify against the real Azure DevOps project (`ABDUL-PETRA`/`PETRA`): open one PR touching only an unrelated path (e.g. a `CLAUDE.md`-only change) and confirm no pipeline run is queued for it; open or push to one PR touching `agents/` and confirm a run is queued and the `AgentTests` job's eval-gate step runs.
+- [x] 3.3 Verify against the real Azure DevOps project (`ABDUL-PETRA`/`PETRA`): open one PR touching only an unrelated path (e.g. a `CLAUDE.md`-only change) and confirm no pipeline run is queued for it; open or push to one PR touching `agents/` and confirm a run is queued and the `AgentTests` job's eval-gate step runs.
 
 ## 4. Publish the eval report as a pipeline artifact
 
