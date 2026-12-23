@@ -1,5 +1,8 @@
 # petra-assistant
 
+<!-- comment-only touch: verifying task 3.3's PR-scoping, this path should
+     queue a pipeline run and run the eval-gate step -->
+
 Sprint 5's AI triage assistant: a 7-node LangGraph agent that drafts a recommended
 action for an open payment exception and pauses for a human's real Approve/Reject
 decision.
