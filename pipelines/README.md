@@ -154,18 +154,41 @@ verifier):
 
 ```bash
 cosign verify --key azurekms://kv-sign-knqxgyy5sjkfw.vault.azure.net/cosign-signing-key \
+  --rekor-threshold=0 \
   ghcr.io/abdulmueezemiola/<image>:<tag>
 ```
 
 This resolves to whichever key version is current, which is correct for
-anything signed since the most recent rotation.
+anything signed since the most recent rotation. `--rekor-threshold=0` is
+required, not optional here, and isn't actually weakening anything for this
+setup: signing uses `--tlog-upload=false` (see `pipelines/azure-pipelines.yml`)
+- no entry is ever written to Sigstore's public Rekor log in the first
+place, deliberately, since this project doesn't depend on Sigstore's public
+infrastructure at all (that's the reason it's Key Vault signing, not
+keyless - see `openspec/changes/close-ci-eval-gate-gaps/design.md`). The
+flag just tells `verify` not to look for a log entry that was never meant
+to exist, rather than skipping a real check. (Older cosign versions call
+this flag `--insecure-ignore-tlog` instead - deprecated, same effect.)
+
+Reading the key's public half needs an Azure AD role on it - by design,
+only the `id-image-signing` managed identity has one. A human verifying
+manually (including the subscription owner - Key Vault RBAC data access is
+never implied by Owner/Contributor) needs a one-time grant:
+
+```bash
+MY_OID=$(az ad signed-in-user show --query id -o tsv)
+az role assignment create --role "Key Vault Crypto User" \
+  --assignee-object-id "$MY_OID" --assignee-principal-type User \
+  --scope "/subscriptions/<sub-id>/resourceGroups/rg-petra-signing/providers/Microsoft.KeyVault/vaults/kv-sign-knqxgyy5sjkfw/keys/cosign-signing-key"
+```
 
 **Fully offline, no Azure account needed at all** - export the public key
-once and verify against the file:
+once (still needs the grant above, just for this one read) and verify
+against the file from then on with no further Azure access:
 
 ```bash
 cosign public-key --key azurekms://kv-sign-knqxgyy5sjkfw.vault.azure.net/cosign-signing-key > cosign.pub
-cosign verify --key cosign.pub ghcr.io/abdulmueezemiola/<image>:<tag>
+cosign verify --key cosign.pub --rekor-threshold=0 ghcr.io/abdulmueezemiola/<image>:<tag>
 ```
 
 Either command fails clearly against an image this pipeline didn't push, or

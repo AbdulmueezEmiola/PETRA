@@ -32,7 +32,7 @@
 - [x] 5.3 Create an Azure DevOps ARM service connection in the `ABDUL-PETRA`/`PETRA` project using Workload Identity Federation backed by the managed identity from 5.2, scoped to just that key's sign permission.
 - [x] 5.4 Add a `cosign` installation step and a signing step using `cosign sign --key azurekms://<vault>.vault.azure.net/<key>` (authenticated via the service connection from 5.3) to the `BuildAndPushImages` job in `pipelines/azure-pipelines.yml`, invoked inside `build_scan_push` immediately after each `docker push`, signing that image's digest. Verify with the same YAML parse check.
 - [x] 5.5 Document in `pipelines/README.md` how to verify a pulled image's signature (the `cosign verify --key azurekms://...` command) and the key's rotation policy/cadence, under a new bullet in "What each stage does" or its own short section. Verify by reading the section.
-- [ ] 5.6 Verify against a real pipeline run: after `BuildAndPushImages` pushes at least one image, run the documented `cosign verify` command locally against that image tag and confirm it succeeds; run it against an unrelated, unsigned public image and confirm it fails.
+- [x] 5.6 Verify against a real pipeline run: after `BuildAndPushImages` pushes at least one image, run the documented `cosign verify` command locally against that image tag and confirm it succeeds; run it against an unrelated, unsigned public image and confirm it fails.
 
 ## Workflow follow-up
 

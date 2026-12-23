@@ -116,18 +116,13 @@ stages:
               env -u VIRTUAL_ENV poetry install
               env -u VIRTUAL_ENV poetry run pytest tests/ -v
             displayName: "compliance-reviewer pytest"
-          # Temporarily disabled: this session exhausted Gemini's free-tier quota
-          # (see the retry/backoff work in gemini_provider.py and the gate runs
-          # logged this session). Re-enable by uncommenting once quota resets -
-          # nothing else here depends on this step having run (the report-publish
-          # steps below already degrade to a placeholder when latest.json is missing).
-          # - script: |
-          #     cd agents
-          #     poetry run python -m evals.gate
-          #   displayName: "agent eval-quality gate ($(evalProvider))"
-          #   env:
-          #     PETRA_MODEL_PROVIDER: $(evalProvider)
-          #     GEMINI_API_KEY: $(GEMINI_API_KEY)
+          - script: |
+              cd agents
+              poetry run python -m evals.gate
+            displayName: "agent eval-quality gate ($(evalProvider))"
+            env:
+              PETRA_MODEL_PROVIDER: $(evalProvider)
+              GEMINI_API_KEY: $(GEMINI_API_KEY)
           - script: |
               mkdir -p agents/results
               if [ ! -f agents/results/latest.json ]; then
@@ -235,7 +230,12 @@ stages:
                     -v "$(pwd)/.trivycache:/root/.cache/trivy" \
                     aquasec/trivy image --scanners vuln --severity CRITICAL --exit-code 1 --ignore-unfixed "$tag"
                   docker push "$tag"
-                  cosign sign --key "azurekms://$(signingKeyVaultName).vault.azure.net/$(signingKeyName)" --yes "$tag"
+                  # --tlog-upload=false: cosign uploads to the public Rekor transparency
+                  # log by default even for KMS-backed signing, which this project
+                  # deliberately doesn't depend on (the whole reason this is Key Vault
+                  # signing, not keyless - see design.md). Skip it, don't just ignore it
+                  # on verify.
+                  cosign sign --key "azurekms://$(signingKeyVaultName).vault.azure.net/$(signingKeyName)" --tlog-upload=false --yes "$tag"
                   docker rmi -f "$tag" >/dev/null
                 }
 
