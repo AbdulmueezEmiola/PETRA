@@ -20,11 +20,25 @@ Pipelines agent in the cloud. Both only ever need to reach GitHub, so GitHub
 commit statuses are the handoff point in both directions.
 
 A push to `master` always runs the full pipeline above, regardless of which
-paths it changed. A pull request only triggers a run when its changed files
-include `agents/**` or `pipelines/azure-pipelines.yml` itself (`azure-
-pipelines.yml`'s `pr:` block) - a PR that touches neither doesn't queue a
-build at all, so it doesn't spend the `AgentTests` job's Gemini-backed
-eval-gate quota on a change the agent can't be affected by.
+paths it changed. A pull request now also always queues a run of `Security`
+and `BuildAndTest` - gitleaks, Semgrep, `dotnet test`, and the agent's
+pytest smoke tests all run on every PR, whatever it touches, so a PR that
+only changes `.NET` or Angular code still gets real test/security coverage
+before merge.
+
+Two things inside that run stay path-scoped, deliberately, for different
+reasons:
+
+- The `AgentTests` job's Gemini-backed eval-gate step runs on a PR only
+  when that PR's diff touches `agents/**` or `pipelines/azure-pipelines.yml`
+  itself - a `DetectAgentsChange` step inside the job checks this with
+  `git diff` against the PR's target branch, not a pipeline-level trigger
+  filter, so it doesn't also decide whether `Security`/`BuildAndTest` run at
+  all. A push to `master` always runs the eval gate regardless of path.
+- `JenkinsContractGate`, `BuildAndPushImages`, and `UpdateGitOps` don't run
+  on a pull request at all - only for a push to `master`. `JenkinsContractGate`
+  specifically has to be excluded, not just skipped by its dependents: see
+  "What each stage does" below for why.
 
 ## Setting up Azure Pipelines
 
@@ -117,15 +131,25 @@ docker run -d --name jenkins \
   `evalProvider`, default `gemini`) - a non-zero exit from either test
   suite or the gate fails `AgentTests` and blocks every later stage, the
   same as a failing `dotnet test` run. Neither Python suite needs a live
-  model/network dependency to run. Every `AgentTests` run (pass or fail)
-  publishes the eval-gate's report as a pipeline artifact named
-  `eval-report` (`agents/evals/results/latest.json` - aggregates and per-case
-  results), so a regression is inspectable from the run page without a
-  local re-run. Deliberately not run here: `Petra.IntegrationTests` (needs
-  Testcontainers - SQL, Kafka, Cosmos, Azurite, Redis - more CI
-  infrastructure than this phase scopes in).
+  model/network dependency to run. The eval-gate step itself only runs on a
+  push to `master`, or on a PR whose `DetectAgentsChange` step finds a
+  changed path under `agents/` or `pipelines/azure-pipelines.yml` - every
+  other PR still gets the pytest smoke tests, just not the Gemini call. Every
+  `AgentTests` run that reaches the gate (pass or fail) publishes its report
+  as a pipeline artifact named `eval-report`
+  (`agents/evals/results/latest.json` - aggregates and per-case results), so
+  a regression is inspectable from the run page without a local re-run.
+  Deliberately not run here: `Petra.IntegrationTests` (needs Testcontainers -
+  SQL, Kafka, Cosmos, Azurite, Redis - more CI infrastructure than this phase
+  scopes in).
 - **Jenkins gate** - the required, distinct-tool stage from the Build
-  Guide's own checklist; polls for the result above.
+  Guide's own checklist; polls for the result above. Runs only for a push
+  to `master` (`condition: ... eq(variables['Build.SourceBranch'],
+  'refs/heads/master')`), not for a pull request: Jenkins (`pipelines/Jenkinsfile`)
+  is a plain `pollSCM` job with no PR-ref fetch configured, so it only ever
+  builds `master` and never posts a status for a PR's merge-ref commit -
+  without this condition, a PR build would reach this stage and either time
+  out after 900s or get cancelled if the PR closes first while still polling.
 - **Build, scan, push** - 8 Dockerfiles, 9 tags (`Dockerfile.ingestion-api`
   has both its normal and `migrate` targets; `Dockerfile.compliance-reviewer`
   is the 8th image, for `agents/compliance_reviewer`'s own service), each
