@@ -124,13 +124,18 @@ stages:
               PETRA_MODEL_PROVIDER: $(evalProvider)
               GEMINI_API_KEY: $(GEMINI_API_KEY)
           - script: |
-              mkdir -p agents/results
-              if [ ! -f agents/results/latest.json ]; then
+              # write_report() in agents/evals/run_eval.py writes next to
+              # itself (Path(__file__).parent / "results"), i.e.
+              # agents/evals/results/, not agents/results/ - this step and
+              # the publish step below must match that or they silently
+              # publish the placeholder on every run, pass or fail.
+              mkdir -p agents/evals/results
+              if [ ! -f agents/evals/results/latest.json ]; then
                 # The gate step never ran or didn't finish (e.g. an earlier
                 # step in this job failed first) - write a placeholder so
                 # publish below always has something to publish instead of
                 # erroring on a missing path.
-                echo '{"note": "no eval report - an earlier step in this job did not run evals.gate to completion"}' > agents/results/latest.json
+                echo '{"note": "no eval report - an earlier step in this job did not run evals.gate to completion"}' > agents/evals/results/latest.json
               fi
             displayName: "Ensure an eval-report file exists to publish"
             condition: always()
@@ -138,7 +143,7 @@ stages:
             displayName: "Publish eval report"
             condition: always()
             inputs:
-              targetPath: "agents/results/latest.json"
+              targetPath: "agents/evals/results/latest.json"
               artifact: "eval-report"
 
   # --- Jenkins gate -------------------------------------------------------

@@ -119,7 +119,7 @@ docker run -d --name jenkins \
   same as a failing `dotnet test` run. Neither Python suite needs a live
   model/network dependency to run. Every `AgentTests` run (pass or fail)
   publishes the eval-gate's report as a pipeline artifact named
-  `eval-report` (`agents/results/latest.json` - aggregates and per-case
+  `eval-report` (`agents/evals/results/latest.json` - aggregates and per-case
   results), so a regression is inspectable from the run page without a
   local re-run. Deliberately not run here: `Petra.IntegrationTests` (needs
   Testcontainers - SQL, Kafka, Cosmos, Azurite, Redis - more CI
