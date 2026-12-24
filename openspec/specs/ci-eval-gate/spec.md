@@ -7,11 +7,27 @@ Runs the AI triage agent's eval suite as part of CI on every push to `master`, a
 ## Requirements
 
 ### Requirement: Eval gate runs in the AgentTests job
-The pipeline SHALL run the agent's eval-quality gate as a step in the `AgentTests` job, after the existing agent pytest step, on every pipeline run.
+The pipeline SHALL run the agent's eval-quality gate as a step in the `AgentTests` job, after the existing agent pytest step, on every push to `master`, and on a pull request only when a changed-paths check run earlier in the same job determines that pull request's diff includes `agents/**` or `pipelines/azure-pipelines.yml`.
 
 #### Scenario: Eval gate step runs after pytest
-- **WHEN** the `AgentTests` job runs
+- **WHEN** the `AgentTests` job runs and the eval-gate step's condition is met
 - **THEN** the agent's pytest smoke tests run first, and the eval-quality gate runs afterward in the same job
+
+#### Scenario: Push to master always runs the gate
+- **WHEN** a commit is pushed to `master`
+- **THEN** the `AgentTests` job's eval-gate step runs, regardless of which paths that push changed
+
+#### Scenario: Pull request touching the agent runs the gate
+- **WHEN** a pull request's diff, as determined by a changed-paths-detection step in the `AgentTests` job, includes at least one path under `agents/`
+- **THEN** the eval-gate step runs for that pull request
+
+#### Scenario: Pull request touching only unrelated paths skips the gate
+- **WHEN** a pull request's diff includes no path under `agents/` and does not include `pipelines/azure-pipelines.yml`
+- **THEN** the `AgentTests` job's pytest steps still run, but the eval-gate step does not run for that pull request
+
+#### Scenario: Pull request touching the pipeline definition runs the gate
+- **WHEN** a pull request changes `pipelines/azure-pipelines.yml` but no path under `agents/`
+- **THEN** the eval-gate step runs for that pull request, since a pipeline-wiring change can itself alter how the gate runs
 
 ### Requirement: Eval gate failure blocks downstream stages
 The pipeline SHALL fail the `AgentTests` job when the eval-quality gate exits non-zero, and SHALL NOT proceed to the `JenkinsContractGate`, `BuildAndPushImages`, or `UpdateGitOps` stages when `AgentTests` has failed.
