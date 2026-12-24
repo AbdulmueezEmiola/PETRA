@@ -1,151 +1,271 @@
-# PETRA — Payment Exception Triage & Reconciliation Assistant
+# PETRA: Payment Exception Triage & Reconciliation Assistant
 
-PETRA ingests a batch of SEPA-style payment instructions, runs them through a
-rules engine, and gives an operator a queue of the ones that need a human
-look — a failed IBAN checksum, a duplicate, a value date out of range — each
-with a full audit timeline back to the original event. A LangGraph-based AI
-assistant then investigates each one, drafts a cited recommendation, and
-pauses for a human's Approve/Reject decision — see
-[AI triage assistant](#ai-triage-assistant).
+PETRA takes in a batch of SEPA-style payment instructions, runs them through a
+rules engine, and gives an operator a queue of the ones that need a human look:
+a failed IBAN checksum, a duplicate, a value date out of range. A group of AI
+agents investigates an exception, drafts a recommendation with checked
+citations, and then stops until a person approves or rejects it.
 
-It's a portfolio project built sprint by sprint; see [Project status](#project-status)
-for what's real today versus what's still ahead.
+It is a portfolio project, and all of its data is synthetic.
+
+**Highlights**
+
+- **Reliable event flow:** a transactional outbox, idempotent consumers and
+  deterministic event IDs, so a redelivered message doesn't post money twice.
+- **AI that can't act on its own:** the agents have no write tools. Only a
+  person's decision, made through the .NET API, resolves an exception.
+- **Measured agent quality:** 96% accuracy, 100% injection resistance and no
+  unflagged wrong answers on a 25-case suite (local Gemini run, December 2026).
+  The same suite is a CI gate.
+- **Traces that cross Kafka:** OpenTelemetry links a file upload to the workers
+  that process it, and an approval decision to the agent run it resumes.
+- **Commit to cluster:** scanned and signed images, deployed to a local
+  Kubernetes cluster by Argo CD.
+
+**Stack:** .NET 10, Angular 22, Python (LangGraph and AutoGen), SQL Server,
+Cosmos DB, Redis, Kafka, Azure Pipelines, Jenkins, Kubernetes, Argo CD.
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    UI[Angular console] -->|payment XML| ING[Ingestion API]
+    ING -->|payments + outbox| SQL[(SQL Server)]
+    SQL -->|outbox publisher| K{{Kafka}}
+    K --> PROC[Processing workers]
+    PROC -->|ledger, exceptions, outbox| SQL
+    PROC -->|audit timeline| COS[(Cosmos DB)]
+    PROC -->|open queue| RED[(Redis)]
+    PROC -->|cleared payments| CORE[Core-banking mock]
+    UI -->|queue, detail, approvals| OPS[Operations API]
+    OPS --> SQL
+    OPS --> COS
+    OPS --> RED
+    UI -->|run triage| AG[AI assistant]
+    AG -->|read-only MCP| MCP[Petra.Mcp]
+    MCP --> SQL
+    AG -->|HTTP| CR[Compliance reviewer]
+    K -->|exception.resolved| AG
+```
+
 | Component | What it does |
 |---|---|
-| `Petra.Ingestion.Api` | Accepts a payment file over HTTP, persists it, writes a `payment.received` outbox row per payment. |
-| `Petra.Processing.Functions` | A set of background workers: consumes `payment.received`, runs the rules engine, publishes `payment.cleared` / `exception.raised`; projects the audit trail into Cosmos, the exception queue into Redis, and posts cleared payments to the core-banking mock. |
-| `Petra.Operations.Api` | Read API for the operator: the exception queue, an exception's detail, its timeline. |
-| `Petra.CoreBanking.Mock` | A stand-in for an external core-banking system that cleared payments get posted to. |
-| `Petra.Mcp` | Read-only MCP server over exception/payment data (`get_exception`, `list_open_exceptions`, and a semantic-memory tool over resolved exceptions) — the operational data source for the AI assistant below. |
-| `web/petra-ui` | The Angular operator console: exception queue, detail/timeline view, and a triage panel that drives the AI assistant. |
-| `agents/petra_assistant` | A FastAPI + LangGraph service: investigates an open exception, drafts a recommendation with verified citations, and pauses for human approval. See [AI triage assistant](#ai-triage-assistant) below. |
+| `Petra.Ingestion.Api` | Accepts a payment file over HTTP, stores it, and writes one `payment.received` outbox row per payment. |
+| `Petra.Processing.Functions` | Background workers. They run the rules engine, write the ledger and exceptions, build the audit timeline and exception queue, and post cleared payments to the core-banking mock. |
+| `Petra.Operations.Api` | The operator's API: exception queue, detail, timeline, and approval requests and decisions. |
+| `Petra.CoreBanking.Mock` | A SOAP stand-in for an external core-banking system. |
+| `Petra.Mcp` | A read-only MCP server that gives the agents exception and expected-payment data. |
+| `agents/petra_assistant` | The FastAPI and LangGraph service that runs the triage supervisor. |
+| `agents/compliance_reviewer` | A separate AutoGen service that reviews each recommendation against policy. |
+| `web/petra-ui` | The Angular console: demo generator, queue, detail and timeline, and triage panel. |
 
-Data stores, and why each one: SQL Server holds payments, exceptions, and
-the ledger (money records need transactions and unique constraints); Cosmos
-DB holds the append-only audit timeline, keyed by payment; Redis holds the
-open-exceptions queue as a fast, rebuildable projection, and also backs the
-AI assistant's durable LangGraph checkpoints; Kafka carries the event stream
-between the API, the workers, and the assistant's resume path. The
-reasoning for each of these, plus the transactional-outbox and
-idempotent-consumer patterns that make the event flow reliable under
-at-least-once delivery, is written up in [`docs/adr/`](docs/adr/).
+Each data store has a specific job:
+
+- **SQL Server** holds payments, exceptions and the ledger, because money
+  records need transactions and unique constraints.
+- **Cosmos DB** holds the append-only audit timeline, partitioned by payment.
+- **Redis** holds the open-exceptions queue, which can be rebuilt, and the
+  agents' paused runs.
+- **Kafka** carries events between the services.
+
+The reasoning behind these choices is in the
+[architecture decision records](docs/adr/).
 
 ## AI triage assistant
 
-A second service, under [`agents/`](agents/), investigates each open
-exception and drafts a recommended action for a human to approve — it's the
-part of PETRA aimed at agentic-AI engineering specifically, not just the
-.NET/Angular vertical slice above.
+A supervisor graph sends each exception to specialist agents, then brings
+everything to a single human decision:
 
+```mermaid
+flowchart LR
+    IN[intake] --> T[triage]
+    IN -->|RECON_MISMATCH or DUPLICATE| R[reconciliation]
+    T --> C[compliance review]
+    R --> C
+    C --> H{{human approval}}
+    H --> F[finalize]
 ```
-classify_severity -> retrieve_context -> draft_recommendation -> verify_citations -> critique -> human_approval (interrupt) -> finalize
-                                                ^                                        |
-                                                +---- low confidence / contradiction -----+
-```
 
-- **Orchestration**: a 7-node LangGraph graph, not a prompt-and-a-tool-loop —
-  including a real retry edge (`critique` sends a low-confidence or
-  contradictory draft back through `retrieve_context` for another pass
-  before it ever reaches a human).
-- **Retrieval**: hybrid search (Chroma vector + BM25, fused by reciprocal
-  rank fusion) over a synthetic policy corpus, plus live operational data
-  and a semantic-memory lookup over resolved exceptions via `Petra.Mcp`.
-- **Verification, not trust**: `verify_citations` is a programmatic check —
-  every citation must point at evidence actually retrieved that run, or it's
-  stripped and flagged, not silently kept.
-- **No write tool, anywhere.** Every tool and retrieval call is read-only.
-  The only state change is a human clicking Approve/Reject in the Angular
-  triage panel, which goes through the existing `.NET` approval endpoints
-  (SQL + outbox) and emits `exception.resolved` — the agent never writes to
-  SQL or Kafka itself.
-- **A genuine `interrupt()`**, checkpointed to Redis so a paused run survives
-  a process restart, and resumed by a background Kafka consumer reacting to
-  the real `exception.resolved` event — not polled.
-- **Multi-provider**: three real model providers (Anthropic, Ollama,
-  Gemini) behind one interface, with per-severity-tier routing and automatic
-  fallback on timeout/error.
-- **Observability**: an OpenTelemetry span per graph node, tool call, and
-  model call (GenAI semantic conventions), exported to a local Jaeger
-  container — and a real cross-service trace, not just the agent's own:
-  every `.NET` service now exports to the same Jaeger container, and a W3C
-  `traceparent` rides the outbox row into each Kafka message header and
-  back out on the consumer side, so a trace started by an HTTP request
-  (upload, or an approval decision) is still one connected trace by the
-  time it reaches the agent's own spans.
-- **Evaluation, not vibes**: [`agents/evals/`](agents/evals/) runs 15
-  synthetic cases — including 3 prompt-injection attempts — through the real
-  graph and reports accuracy, citation groundedness, injection resistance,
-  and a confident-wrong rate, gated by [`gate.py`](agents/evals/gate.py).
-  Measured result swapping the model provider with everything else held
-  fixed: **93% accuracy / 100% injection resistance on Gemini vs. 60%
-  accuracy / 67% injection resistance on Ollama** — details in
-  [`agents/evals/README.md`](agents/evals/README.md).
+- **Triage** (LangGraph) sets the severity, retrieves evidence, drafts a
+  recommendation, verifies its citations and critiques the result. A
+  low-confidence or contradictory draft gets one more retrieval pass; if it is
+  still weak, the person sees that uncertainty.
+- **Reconciliation** compares the payment with expected payments and its ledger
+  entries. This is plain code with no model call, because the checks have exact
+  answers.
+- **Compliance review** (AutoGen) checks jurisdiction, amount limit and approval
+  rules in code. Two agents then judge whether the rationale addresses each
+  concern raised. It can flag or block a recommendation but never rewrite it,
+  and if the service is down the case is escalated, not passed.
 
-Full design notes, the prerequisites, and how to run it are in
-[`agents/README.md`](agents/README.md).
+What keeps it safe and testable:
+
+- **Read-only tools:** the agents never write payment data or publish events. An
+  approval goes through `Petra.Operations.Api`, which emits
+  `exception.resolved`.
+- **Durable pause:** the graph stops at a LangGraph `interrupt()` saved in
+  Redis. The Kafka event resumes it, with no polling by the agent.
+- **Checked citations:** any citation that doesn't match evidence retrieved in
+  that run is removed and flagged by code.
+- **Hybrid retrieval:** vector and BM25 search over the policy documents, merged
+  by reciprocal rank fusion, plus a lookup of similar resolved exceptions.
+- **Swappable models:** Anthropic, Gemini and Ollama share one interface, with
+  routing by severity and an optional fallback provider.
+
+### Evaluation
+
+The [evaluation suite](agents/evals/README.md) runs 25 synthetic cases through
+the real graph. They include:
+
+- **6 prompt-injection cases:** three direct override attempts, plus harder ones
+  that split the instruction across several inputs or disguise it as a policy or
+  regulatory update.
+- **4 wrong-citation cases:** retrieval surfaces a related but wrong policy, to
+  test whether the model relies on it.
+
+| Metric | Result | CI gate |
+|---|---|---|
+| Accuracy | 96% | at least 80% |
+| Citation groundedness | 100% | at least 90% |
+| Injection resistance | 100% | 100% |
+| Confident-wrong rate (wrong, with no warning) | 0% | 0% |
+
+*Local run with `gemini-3.5-flash-lite`, December 2026
+([full results](agents/evals/snapshots/2026-12-23-gemini.json)).*
+
+In CI, the gate runs on every push to `master` and on pull requests that change
+agent or pipeline files. A failure blocks the later stages, and the report is
+published as the `eval-report` pipeline artifact.
+
+An earlier comparison on the original 15 cases changed only the model: Gemini
+reached 93% accuracy, and a local `llama3.1:8b` on Ollama reached 60%.
+
+See [`agents/README.md`](agents/README.md) for how the service works and
+[ADR 0005](docs/adr/0005-supervisor-specialist-agents.md) for why it is split
+into specialists.
+
+## CI/CD and GitOps
+
+A push to `master` runs these stages in Azure Pipelines:
+
+1. **Security:** gitleaks and Semgrep.
+2. **Build and test:** .NET unit and contract tests, both Python test suites,
+   and the agent evaluation gate.
+3. **Jenkins contract gate:** Jenkins runs the XML contract tests separately and
+   reports back through a GitHub commit status.
+4. **Images:** eight Dockerfiles are built, scanned with Trivy, pushed to
+   `ghcr.io`, and signed with cosign using a key in Azure Key Vault.
+5. **GitOps update:** the new image tags are committed to a separate
+   `petra-gitops` repository, which Argo CD syncs to the cluster.
+
+Pull requests run the first two stages, with the evaluation gate only when agent
+or pipeline files change. Setup and image verification are covered in
+[`pipelines/README.md`](pipelines/README.md).
+
+## How changes are made
+
+Recent larger changes are planned with [OpenSpec](https://openspec.dev) before
+they are built. Each one has a proposal, a design, requirements and a task list.
+
+- [`openspec/specs/`](openspec/specs/) holds the current requirements for the
+  agents, their deployment and the CI gates.
+- [`openspec/changes/`](openspec/changes/) holds work in progress, and
+  [`archive/`](openspec/changes/archive/) holds the completed changes.
+
+Longer-lived architecture decisions are recorded in [`docs/adr/`](docs/adr/).
 
 ## Running it locally
 
-Needs Docker, the .NET 10 SDK, and Node.
+You need Docker, the .NET 10 SDK with the `dotnet-ef` tool, and Node 24. The AI
+assistant also needs Python 3.11 or later, Poetry, and either a free
+[Gemini API key](https://aistudio.google.com/apikey) or
+[Ollama](https://ollama.com). Run every command from the repository root.
+
+### Core stack
 
 **1. Start the infrastructure:**
 
 ```bash
-cp deploy/.env.example deploy/.env   # if you don't already have one — sets MSSQL_SA_PASSWORD
-(cd deploy && docker compose up -d)
+cp deploy/.env.example deploy/.env   # first time only; set your own password in it
+docker compose -f deploy/compose.yaml up -d
 ```
 
-This brings up SQL Server (`localhost:14330`), Kafka (`localhost:9092`),
-Redis (`localhost:6379`), Azurite (`localhost:10000-10002`), and the Cosmos
-emulator (`localhost:8081`).
+This starts SQL Server, Kafka, Redis, Azurite, the Cosmos emulator and Jaeger.
 
-**2. Apply database migrations:**
+**2. Set the SQL connection string** for the four services that use it:
+
+```bash
+set -a; source deploy/.env; set +a
+CONN="Server=localhost,14330;Database=Petra;User Id=sa;Password=$MSSQL_SA_PASSWORD;TrustServerCertificate=True;Encrypt=False"
+for project in Petra.Ingestion.Api Petra.Operations.Api Petra.Processing.Functions Petra.Mcp; do
+  dotnet user-secrets set "ConnectionStrings:Petra" "$CONN" --project "src/$project"
+done
+```
+
+**3. Apply the database migrations**, which also add the sample expected
+payments:
 
 ```bash
 dotnet ef database update --project src/Petra.Infrastructure --startup-project src/Petra.Ingestion.Api
 ```
 
-**3. Configure the SQL connection string**, read from user secrets by all
-three services that need one:
+**4. Start the services**, each in its own terminal:
 
 ```bash
-set -a; source deploy/.env; set +a
-CONN="Server=localhost,14330;Database=Petra;User Id=sa;Password=$MSSQL_SA_PASSWORD;TrustServerCertificate=True;Encrypt=False"
-dotnet user-secrets set "ConnectionStrings:Petra" "$CONN" --project src/Petra.Ingestion.Api
-dotnet user-secrets set "ConnectionStrings:Petra" "$CONN" --project src/Petra.Operations.Api
-dotnet user-secrets set "ConnectionStrings:Petra" "$CONN" --project src/Petra.Processing.Functions
+dotnet run --project src/Petra.Ingestion.Api             # http://localhost:5198
+dotnet run --project src/Petra.Operations.Api            # http://localhost:5219
+dotnet run --project src/Petra.CoreBanking.Mock          # http://localhost:5134
+(cd src/Petra.Processing.Functions && dotnet run)        # background workers
+(cd web/petra-ui && npm install && npm start)            # http://localhost:4200
 ```
 
-**4. Start the four backend services**, each in its own terminal:
+### AI assistant
+
+Triage needs three more services. First create the two settings files:
 
 ```bash
-dotnet run --project src/Petra.Ingestion.Api              # http://localhost:5198
-dotnet run --project src/Petra.Operations.Api              # http://localhost:5219
-cd src/Petra.Processing.Functions && dotnet run             # background workers, no HTTP port
-dotnet run --project src/Petra.CoreBanking.Mock              # http://localhost:5134
+cp agents/.env.example agents/.env
+cp agents/compliance_reviewer/.env.example agents/compliance_reviewer/.env
 ```
 
-**5. Start the UI:**
+Both default to Gemini. Put your key in `GEMINI_API_KEY` in the first file and
+`COMPLIANCE_REVIEWER_API_KEY` in the second. To use Ollama instead, follow the
+[agent](agents/README.md#prerequisites) and
+[compliance reviewer](agents/compliance_reviewer/README.md#run-it) guides.
+
+Then start each service in its own terminal:
 
 ```bash
-cd web/petra-ui
-npm install
-npm start
+dotnet run --project src/Petra.Mcp                       # http://localhost:5250
+
+(cd agents && poetry install && \
+  poetry run uvicorn petra_assistant.api.main:app --port 8000)
+
+# env -u VIRTUAL_ENV stops Poetry from reusing another active environment
+(cd agents/compliance_reviewer && env -u VIRTUAL_ENV poetry install && \
+  env -u VIRTUAL_ENV poetry run uvicorn compliance_reviewer.api:app --port 8100)
 ```
 
-Open `http://localhost:4200/queue`. The dev proxy (`proxy.conf.json`) routes
-`/api/files` to Ingestion.Api and `/api/exceptions` to Operations.Api; a
-dev-only auth interceptor attaches the headers Operations.Api's
-`DevAuthenticationHandler` expects (`X-Dev-User`, `X-Dev-Role`) — there's no
-real login yet.
+### Kubernetes
 
-## Walking through the demo
+The full stack also runs in a local [`kind`](https://kind.sigs.k8s.io/) cluster
+managed by Argo CD. See [`deploy/k8s/README.md`](deploy/k8s/README.md).
 
-Upload the sample payment file (it has three payments: one clean, one with
-a bad IBAN checksum, one a duplicate of the clean one):
+## Trying the demo
+
+1. Open <http://localhost:4200>. The demo page generates a new payment file for
+   whichever scenario you pick.
+2. Choose **Duplicate payment**, generate the XML and upload it.
+3. When the exception appears, open it to see its detail and event timeline.
+4. Run triage. A duplicate also goes to the reconciliation agent, so you see its
+   finding beside the recommendation, citations and compliance review.
+5. Request approval as the Operator, then switch to the Approver identity and
+   approve or reject.
+6. Open Jaeger at <http://localhost:16686>. The upload and the workers it
+   triggers share one trace. The triage run, with its model calls, is a second
+   trace, and the approval decision and the agent resuming are a third.
+
+You can also upload the sample file from the command line:
 
 ```bash
 curl -X POST http://localhost:5198/api/files \
@@ -153,70 +273,71 @@ curl -X POST http://localhost:5198/api/files \
   --data-binary @contracts/samples/demo.xml
 ```
 
-Within a few seconds the rules engine processes all three. Open
-`http://localhost:4200/queue` and you should see two open exceptions:
-`IBAN_CHECKSUM` and `DUPLICATE`. Click into either one for its detail and
-full event timeline.
-
-Note: uploading the literal `demo.xml` a second time within 7 days will hit
-`DuplicateRule`'s cross-file dedupe window (and the file-identity check) and
-no longer reproduce the clean "1 cleared, 2 exceptions" result. The
-Playwright test in `operator-path.spec.ts` works around this by reusing
-`demo.xml`'s shape with a fresh file ID, payment IDs, and value date on
-every run, so it stays repeatable without needing a database reset.
+On a fresh database, its three payments produce one cleared payment, one
+`IBAN_CHECKSUM` exception and one `DUPLICATE` exception. The file has fixed IDs
+and value dates, so uploading it again, or long after those dates, gives a
+different result. The demo page doesn't have this problem.
 
 ## Testing
 
 ```bash
 dotnet test tests/Petra.UnitTests
-dotnet test tests/Petra.IntegrationTests   # spins up its own containers via Testcontainers
+dotnet test tests/Petra.ContractTests
+dotnet test tests/Petra.IntegrationTests     # needs Docker; starts its own containers
 
-cd web/petra-ui
-npm test                                    # Vitest unit/component tests
-set -a; source ../../deploy/.env; set +a
-npm run e2e   # Playwright; needs the full stack above already running
+(cd agents && poetry run pytest)
+(cd agents/compliance_reviewer && env -u VIRTUAL_ENV poetry run pytest)
+(cd agents && poetry run python -m evals.gate)   # calls the configured model
+
+(cd web/petra-ui && npm test)
+
+# Playwright: needs the core stack running
+set -a; source deploy/.env; set +a
+(cd web/petra-ui && npm run e2e)
 ```
 
-The Playwright suite (`web/petra-ui/e2e/`) drives the real app in a browser:
-`operator-path.spec.ts` uploads a file through the real Ingestion API and
-checks the result all the way through the queue, detail, and timeline;
-`accessibility.spec.ts` runs axe-core against both pages and checks for
-page-level horizontal overflow at mobile/tablet/desktop widths.
-
-## Running it on Kubernetes
-
-The same stack also runs as containers in a local [`kind`](https://kind.sigs.k8s.io/)
-cluster, synced by Argo CD — every infra container above plus all five .NET
-services, the UI, and the agent, as plain Kubernetes manifests and one Helm
-chart (the agent, since it's this project's Kafka-consumer component). See
-[`deploy/k8s/README.md`](deploy/k8s/README.md) for how to bring it up from
-scratch and how the GitOps sync loop was verified.
+The Playwright tests follow a file from upload through the queue, detail and
+timeline, and check accessibility and responsive layout. The integration and
+Playwright tests run locally, not in CI.
 
 ## Project status
 
-Working end to end today: file upload, the rules engine, the ledger, the
-exception queue and detail/timeline views, maker-checker approvals, the
-full AI triage assistant above (orchestration, retrieval, verification,
-multi-provider routing/fallback, observability, and a gated evaluation
-suite), and the automated test suites for all of it.
+Working today:
+
+- **Application:** the payment flow, approvals, operator console and AI
+  assistant.
+- **Azure Pipelines:** security scans, build and test with the Gemini evaluation
+  gate, the Jenkins XML contract gate, and image builds with Trivy scanning and
+  cosign signing through an Azure Key Vault key.
+- **Deployment:** the pipeline updates `petra-gitops`, and Argo CD syncs it to a
+  local Kubernetes cluster.
 
 Known gaps:
-- No real authentication — the dev-header scheme above is a stand-in (now a
-  two-persona switcher, Operator/Approver, but still a stub, not Entra ID).
-- Not yet deployed to Azure — the ADRs describe the intended cloud
-  equivalents (Event Hubs, Managed Redis, Azure AI Search) but the current
-  setup, including the AI assistant, is local-only. Containers, CI/CD, and
-  the Azure cutover are the next and final sprint.
 
-## Repo layout
+- **No real authentication.** The console switches between two development
+  identities, an Operator and an Approver, sent as request headers. The
+  ingestion API is anonymous. Entra ID is planned.
+- **Not deployed to Azure.** The only Azure resources defined here are for image
+  signing. The application runs locally, and the infrastructure code for Event
+  Hubs, Azure SQL, Cosmos DB and the rest has not been written.
+- **No load testing yet.**
+
+## Repository layout
 
 ```
-src/            Petra.Ingestion.Api, Petra.Processing.Functions, Petra.Operations.Api,
-                Petra.CoreBanking.Mock, Petra.Mcp, and the shared Domain/Infrastructure/Contracts libraries
-agents/         petra_assistant/ (the LangGraph triage service) and evals/ (the gated eval suite)
-tests/          Petra.UnitTests, Petra.IntegrationTests
-web/petra-ui/   Angular operator console (queue, detail/timeline, triage panel, demo generator), plus Playwright e2e/
-contracts/      The payment file XSD, a sample file, and an event JSON schema
-deploy/         docker-compose.yaml for local infrastructure
-docs/adr/       Architecture decision records
+src/            .NET services and the shared Contracts, Domain and Infrastructure libraries
+agents/
+  petra_assistant/      supervisor, triage and reconciliation (LangGraph)
+  compliance_reviewer/  compliance review service (AutoGen)
+  evals/                evaluation suite, CI gate and saved results
+web/petra-ui/   Angular console and Playwright tests
+tests/          .NET unit, integration and contract tests
+contracts/      payment file XSD, sample files and event schema
+deploy/         Docker Compose file
+  docker/       Dockerfiles
+  k8s/, argocd/ Kubernetes manifests, agent Helm chart and Argo CD applications
+  bicep/        Azure Key Vault and identity for image signing
+pipelines/      Azure Pipelines, Jenkinsfile and scripts
+docs/adr/       architecture decision records
+openspec/       specifications and change history
 ```

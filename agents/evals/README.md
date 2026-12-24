@@ -133,11 +133,9 @@ specialists, see `evals/schemas.py`'s `EvalCase` fields:
 ## Provider comparison (observed)
 
 Measured on the original 15 cases, before the reconciliation/compliance-
-review specialists existed - not re-measured against all 18, since those 3
-new cases test the supervisor's handling of reconciliation/compliance-review
-output, not triage's own model-driven decision, and triage's decision is
-unaffected by which specialists ran alongside it (see
-`openspec/changes/add-supervisor-specialist-agents/design.md`). Same graph,
+review specialists and the harder injection and wrong-citation cases existed -
+not re-measured on both providers against all 25. The Gemini result for the full
+suite is in [`snapshots/2026-12-23-gemini.json`](snapshots/2026-12-23-gemini.json). Same graph,
 only `PETRA_MODEL_PROVIDER` changed:
 
 | Metric | Gemini (`gemini-3.5-flash-lite`) | Ollama (`llama3.1:8b`) |
