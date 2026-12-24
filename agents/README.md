@@ -96,3 +96,5 @@ poetry run python -m evals.gate       # report + pass/fail gate, exits 1 on regr
 15 cases, real graph, real model provider, real retrieval - see
 [`evals/README.md`](evals/README.md) for what's measured and how the gate's
 thresholds are chosen.
+
+<!-- throwaway verification branch for scope-pr-ci-to-security-buildtest task 4.2: this path is under agents/, so DetectAgentsChange should set agentsChanged=true and the eval-gate step should run. Will be closed without merging. -->
