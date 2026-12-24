@@ -1,25 +1,18 @@
 # Spec Delta
 
+<!--
+  The "Eval gate runs only for agent-relevant triggers" requirement that
+  originally lived here (trigger-level `pr: paths:` filtering) has been
+  removed: `scope-pr-ci-to-security-buildtest` supersedes it with a
+  step-level mechanism and adds the equivalent requirement as a MODIFIED
+  requirement on the main `ci-eval-gate` spec's existing "Eval gate runs in
+  the AgentTests job" requirement instead. Leaving both in place would have
+  landed two conflicting descriptions of the same behavior in the main spec.
+  See that change's proposal.md ("Why") and design.md (Risks/Trade-offs) for
+  the reasoning, and tasks.md task group 5 for this reconciliation.
+-->
+
 ## ADDED Requirements
-
-### Requirement: Eval gate runs only for agent-relevant triggers
-The pipeline SHALL run the `AgentTests` job's eval-gate step on every push to `master`, and on a pull request only when that pull request's changed files include `agents/**` or `pipelines/azure-pipelines.yml`, so a pull request unrelated to the agent or its pipeline wiring does not consume the configured model provider's quota.
-
-#### Scenario: Push to master always runs the gate
-- **WHEN** a commit is pushed to `master`
-- **THEN** the `AgentTests` job's eval-gate step runs, regardless of which paths that push changed
-
-#### Scenario: Pull request touching the agent runs the gate
-- **WHEN** a pull request's changed files include at least one path under `agents/`
-- **THEN** the `AgentTests` job's eval-gate step runs for that pull request
-
-#### Scenario: Pull request touching only unrelated paths skips the gate
-- **WHEN** a pull request's changed files include no path under `agents/` and do not include `pipelines/azure-pipelines.yml`
-- **THEN** the `AgentTests` job's eval-gate step does not run for that pull request
-
-#### Scenario: Pull request touching the pipeline definition runs the gate
-- **WHEN** a pull request changes `pipelines/azure-pipelines.yml` but no path under `agents/`
-- **THEN** the `AgentTests` job's eval-gate step runs for that pull request, since a pipeline-wiring change can itself alter how the gate runs
 
 ### Requirement: Eval gate publishes its report as a pipeline artifact
 Every run of the eval-gate step, whether it passes or fails, SHALL publish the run's eval report as a named pipeline artifact, so the scores behind a pass or fail are inspectable from the pipeline run page without re-running the suite locally.
