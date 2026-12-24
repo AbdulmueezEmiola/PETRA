@@ -4,7 +4,7 @@ The compliance-review specialist: a small, self-contained service the
 triage supervisor (`agents/petra_assistant`) calls over HTTP after triage
 (and reconciliation, when it ran) and before the human-approval gate. Built
 in [AutoGen](https://microsoft.github.io/autogen/) rather than LangGraph -
-see `openspec/changes/add-supervisor-specialist-agents/design.md` for why.
+see `openspec/changes/archive/2026-12-21-add-supervisor-specialist-agents/design.md` for why.
 
 No database, MCP, or Kafka client anywhere in this service - everything a
 review needs arrives in the request body (`compliance_reviewer/schemas.py`'s
