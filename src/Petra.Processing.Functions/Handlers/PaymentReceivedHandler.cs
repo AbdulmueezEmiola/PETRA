@@ -28,12 +28,29 @@ public sealed class PaymentReceivedHandler(
         EventEnvelope<PaymentReceived> envelope,
         CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Fixed before the transaction so that a retry writes the same rows.
+        // Each rule yields at most one outcome, so one exception id per rule is enough.
+        var ledgerEntryId = Guid.NewGuid();
+        var exceptionIds = rules.Select(_ => Guid.NewGuid()).ToList();
 
+        return await db.ExecuteInRetryableTransactionAsync(
+            token => HandleCoreAsync(envelope, ledgerEntryId, exceptionIds, token),
+            // Skipped and Orphan roll back; for Orphan that also releases the claim.
+            shouldCommit: r => r is HandleResult.Cleared or HandleResult.Exceptional,
+            wasCommitted: token => db.Inbox.AnyAsync(
+                i => i.Consumer == Consumer && i.EventId == envelope.EventId, token),
+            ct);
+    }
+
+    private async Task<HandleResult> HandleCoreAsync(
+        EventEnvelope<PaymentReceived> envelope,
+        Guid ledgerEntryId,
+        IReadOnlyList<Guid> exceptionIds,
+        CancellationToken ct)
+    {
         // 1. Claim
         if (!await inbox.TryClaimAsync(Consumer, envelope.EventId, ct))
         {
-            await tx.RollbackAsync(ct);
             logger.LogInformation("Event {EventId} already processed; skipping.", envelope.EventId);
             return HandleResult.Skipped;
         }
@@ -42,7 +59,6 @@ public sealed class PaymentReceivedHandler(
         var entity = await db.Payments.SingleOrDefaultAsync(p => p.PaymentId == envelope.PaymentId, ct);
         if (entity is null)
         {
-            await tx.RollbackAsync(ct);
             logger.LogError("Payment {PaymentId} not found for event {EventId}.", envelope.PaymentId, envelope.EventId);
             return HandleResult.Orphan;
         }
@@ -69,7 +85,7 @@ public sealed class PaymentReceivedHandler(
 
             db.Set<LedgerEntryEntity>().Add(new LedgerEntryEntity
             {
-                EntryId = Guid.NewGuid(),
+                EntryId = ledgerEntryId,
                 PaymentId = entity.PaymentId,
                 Type = "Cleared",
                 Amount = entity.Amount,
@@ -91,9 +107,8 @@ public sealed class PaymentReceivedHandler(
             PaymentStateMachine.Transition(payment, PaymentStatus.Exception);
             entity.Status = payment.Status.ToString();
 
-            foreach (var outcome in outcomes)
+            foreach (var (outcome, exceptionId) in outcomes.Zip(exceptionIds))
             {
-                var exceptionId = Guid.NewGuid();
                 db.Set<ExceptionEntity>().Add(new ExceptionEntity
                 {
                     ExceptionId = exceptionId,
@@ -119,7 +134,6 @@ public sealed class PaymentReceivedHandler(
         }
 
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
         return outcomes.Count == 0 ? HandleResult.Cleared : HandleResult.Exceptional;
     }
 

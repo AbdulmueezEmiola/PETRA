@@ -50,66 +50,78 @@ public sealed class FilesController(
         var correlationId = Guid.NewGuid();
         var receivedAt = DateTimeOffset.UtcNow;
 
-        var fileEntity = new PaymentFileEntity
-        {
-            FileId = internalFileId,
-            ClientId = fileDto.ClientId,
-            ExternalFileId = fileDto.FileId,
-            BlobUri = blobUri,
-            Sha256 = sha256,
-            ReceivedAt = receivedAt,
-        };
+        // Fixed before the transaction so that a retry writes the same rows.
+        var rowIds = fileDto.Payments
+            .Select(_ => (PaymentId: Guid.NewGuid(), EventId: Guid.NewGuid()))
+            .ToList();
 
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        PaymentFileEntity fileEntity;
         try
         {
-            db.PaymentFiles.Add(fileEntity);
-
-            for (var i = 0; i < fileDto.Payments.Count; i++)
-            {
-                var p = fileDto.Payments[i];
-                var paymentId = Guid.NewGuid();
-                db.Payments.Add(new PaymentEntity
+            fileEntity = await db.ExecuteInRetryableTransactionAsync(
+                async token =>
                 {
-                    PaymentId = paymentId,
-                    FileId = internalFileId,
-                    Seq = i + 1,
-                    EndToEndId = p.EndToEndId,
-                    DebtorIban = p.DebtorIban,
-                    CreditorIban = p.CreditorIban,
-                    Amount = p.Amount,
-                    Currency = p.Currency,
-                    ValueDate = p.ValueDate,
-                    Status = "Received",
-                });
+                    // Entities are built per attempt: a failed one leaves behind
+                    // database-generated values (Outbox.Sequence) that can't be re-inserted.
+                    var file = new PaymentFileEntity
+                    {
+                        FileId = internalFileId,
+                        ClientId = fileDto.ClientId,
+                        ExternalFileId = fileDto.FileId,
+                        BlobUri = blobUri,
+                        Sha256 = sha256,
+                        ReceivedAt = receivedAt,
+                    };
+                    db.PaymentFiles.Add(file);
 
-                var envelope = new EventEnvelope<PaymentReceived>(
-                    EventId: Guid.NewGuid(),
-                    Type: EventTypes.PaymentReceived,
-                    Version: 1,
-                    OccurredAt: DateTimeOffset.UtcNow,
-                    CorrelationId: correlationId,
-                    PaymentId: paymentId,
-                    Data: new PaymentReceived(paymentId));
+                    for (var i = 0; i < fileDto.Payments.Count; i++)
+                    {
+                        var p = fileDto.Payments[i];
+                        var (paymentId, eventId) = rowIds[i];
+                        db.Payments.Add(new PaymentEntity
+                        {
+                            PaymentId = paymentId,
+                            FileId = internalFileId,
+                            Seq = i + 1,
+                            EndToEndId = p.EndToEndId,
+                            DebtorIban = p.DebtorIban,
+                            CreditorIban = p.CreditorIban,
+                            Amount = p.Amount,
+                            Currency = p.Currency,
+                            ValueDate = p.ValueDate,
+                            Status = "Received",
+                        });
 
-                db.Outbox.Add(new OutboxEntity
-                {
-                    EventId = envelope.EventId,
-                    Topic = EventTypes.PaymentReceived,
-                    Key = paymentId.ToString(),
-                    Payload = JsonSerializer.Serialize(envelope, JsonOptions),
-                    TraceContext = System.Diagnostics.Activity.Current?.Id,
-                    OccurredAt = envelope.OccurredAt,
-                    PublishedAt = null,
-                });
-            }
+                        var envelope = new EventEnvelope<PaymentReceived>(
+                            EventId: eventId,
+                            Type: EventTypes.PaymentReceived,
+                            Version: 1,
+                            OccurredAt: DateTimeOffset.UtcNow,
+                            CorrelationId: correlationId,
+                            PaymentId: paymentId,
+                            Data: new PaymentReceived(paymentId));
 
-            await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
+                        db.Outbox.Add(new OutboxEntity
+                        {
+                            EventId = envelope.EventId,
+                            Topic = EventTypes.PaymentReceived,
+                            Key = paymentId.ToString(),
+                            Payload = JsonSerializer.Serialize(envelope, JsonOptions),
+                            TraceContext = System.Diagnostics.Activity.Current?.Id,
+                            OccurredAt = envelope.OccurredAt,
+                            PublishedAt = null,
+                        });
+                    }
+
+                    await db.SaveChangesAsync(token);
+                    return file;
+                },
+                shouldCommit: _ => true,
+                wasCommitted: token => db.PaymentFiles.AnyAsync(f => f.FileId == internalFileId, token),
+                ct);
         }
         catch (DbUpdateException ex) when (IsUniqueViolation(ex))
         {
-            await tx.RollbackAsync(ct);
             return Problem(statusCode: 409, title: "Duplicate file",
                 detail: "A file with this client+fileId, or this content hash, was already uploaded.");
         }

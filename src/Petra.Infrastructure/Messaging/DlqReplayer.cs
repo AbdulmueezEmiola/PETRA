@@ -1,11 +1,10 @@
 using System.Text.Json;
 using Confluent.Kafka;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Petra.Infrastructure.Messaging;
 
 public sealed class DlqReplayer(
-    [FromKeyedServices("rules")] IProducer<string, string> producer)
+    IProducer<string, string> producer)
 {
     private static readonly JsonSerializerOptions Json = new()
     {

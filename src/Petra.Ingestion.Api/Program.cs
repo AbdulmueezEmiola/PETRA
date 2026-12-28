@@ -1,12 +1,13 @@
-using Azure.Storage.Blobs;
 using Confluent.Kafka;
-using Microsoft.EntityFrameworkCore;
+using Petra.Infrastructure;
 using Petra.Infrastructure.Messaging;
 using Petra.Infrastructure.Persistence;
 using Petra.Infrastructure.Storage;
 using Petra.Infrastructure.Telemetry;
 using Petra.Ingestion.Api.Files;
 using Petra.Ingestion.Api.Ingestion;
+
+ProcessExit.OnUnhandledException();
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -17,22 +18,16 @@ builder.Services.AddPetraTelemetry(builder.Configuration, "petra-ingestion-api")
 builder.Services.AddControllers();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
-builder.Services.AddDbContext<PetraDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("Petra")));
+builder.Services.AddPetraDbContext(builder.Configuration);
 
 builder.Services.AddSingleton(_ =>
-{
-
-    var config = new ProducerConfig { BootstrapServers = builder.Configuration["Kafka:BootstrapServers"] };
-    return new ProducerBuilder<string, string>(config).Build();
-});
+    new ProducerBuilder<string, string>(KafkaClientSettings.CreateProducerConfig(builder.Configuration)).Build());
 builder.Services.AddSingleton<IKafkaProducer, KafkaProducer>();
 builder.Services.AddHostedService<OutboxPublisher>();
 
 builder.Services.Configure<BlobStorageOptions>(
     builder.Configuration.GetSection(BlobStorageOptions.SectionName));
-builder.Services.AddSingleton(_ => new BlobServiceClient(
-    builder.Configuration["BlobStorage:ConnectionString"] ?? "UseDevelopmentStorage=true"));
+builder.Services.AddSingleton(BlobClientFactory.Create(builder.Configuration, builder.Environment));
 builder.Services.AddSingleton<IFileStore, BlobFileStore>();
 
 builder.Services.AddScoped<IFileStatusService, FileStatusService>();

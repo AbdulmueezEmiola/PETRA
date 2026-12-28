@@ -41,16 +41,10 @@ public sealed class FilesEndpointTests : IAsyncLifetime
         _factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
+                builder.UseSetting("ConnectionStrings:Petra", connectionString);
+                builder.UseSetting("BlobStorage:ConnectionString", AzuriteConnectionString(_fx.Azurite));
                 builder.ConfigureServices(services =>
                 {
-                    services.RemoveAll<DbContextOptions<PetraDbContext>>();
-                    services.AddDbContext<PetraDbContext>(opts =>
-                        opts.UseSqlServer(connectionString));
-
-                    services.RemoveAll<BlobServiceClient>();
-                    services.AddSingleton(new BlobServiceClient(
-                        AzuriteConnectionString(_fx.Azurite)));
-
                     services.RemoveAll<IProducer<string, string>>();
                     services.AddSingleton<IProducer<string, string>>(_ =>
                         new ProducerBuilder<string, string>(new ProducerConfig

@@ -219,6 +219,24 @@ dotnet run --project src/Petra.CoreBanking.Mock          # http://localhost:5134
 (cd web/petra-ui && npm install && npm start)            # http://localhost:4200
 ```
 
+### Connecting to a secured Kafka broker
+
+The local broker needs no login, so skip this for local runs. For a broker that
+requires one, such as Azure Event Hubs, set these on every service that uses
+Kafka:
+
+| .NET services | Python agent | Value for Event Hubs |
+|---|---|---|
+| `Kafka__BootstrapServers` | `KAFKA_BOOTSTRAP_SERVERS` | `<namespace>.servicebus.windows.net:9093` |
+| `Kafka__SecurityProtocol` | `KAFKA_SECURITY_PROTOCOL` | `SASL_SSL` |
+| `Kafka__SaslMechanism` | `KAFKA_SASL_MECHANISM` | `PLAIN` |
+| `Kafka__SaslUsername` | `KAFKA_SASL_USERNAME` | `$ConnectionString` (that literal text) |
+| `Kafka__SaslPassword` | `KAFKA_SASL_PASSWORD` | the Event Hubs connection string |
+
+In a shell, put the last two in single quotes so `$` and `;` are kept. The .NET
+services are Ingestion, Operations and Processing. The password is a secret, so
+keep it out of the repository.
+
 ### AI assistant
 
 Triage needs three more services. First create the two settings files:
@@ -316,6 +334,13 @@ Known gaps:
 
 - **No real authentication.** The console switches between two development
   identities, an Operator and an Approver, sent as request headers. The
+  operations API does not verify them: anyone who can reach it can claim any
+  user or role. Role checks and the ban on approving your own request still
+  apply, but only to the identity the caller claims. This is the `DevHeader`
+  value of the required `Auth:Mode` setting (`Auth__Mode` as an environment
+  variable). It is the only value so far, and it is already set for local
+  development. The API won't start without one and logs a warning when
+  `DevHeader` is active, so don't expose it to an untrusted network. The
   ingestion API is anonymous. Entra ID is planned.
 - **Not deployed to Azure.** The only Azure resources defined here are for image
   signing. The application runs locally, and the infrastructure code for Event

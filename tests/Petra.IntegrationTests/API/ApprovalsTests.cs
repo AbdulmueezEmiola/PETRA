@@ -1,6 +1,7 @@
 extern alias OperationsApiAssembly;
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -34,11 +35,13 @@ public sealed class ApprovalsTests : IAsyncLifetime
         _factory = new WebApplicationFactory<OperationsApiAssembly.Program>()
             .WithWebHostBuilder(builder =>
             {
+                // As deployed: not Development, with header identities chosen explicitly.
+                builder.UseEnvironment("Production");
+                builder.UseSetting("Auth:Mode", "DevHeader");
+                builder.UseSetting("Cosmos:Endpoint", "https://unused.example/");
+                builder.UseSetting("ConnectionStrings:Petra", connectionString);
                 builder.ConfigureServices(services =>
                 {
-                    services.RemoveAll<DbContextOptions<PetraDbContext>>();
-                    services.AddDbContext<PetraDbContext>(o => o.UseSqlServer(connectionString));
-
                     services.RemoveAll<IConnectionMultiplexer>();
                     services.AddSingleton<IConnectionMultiplexer>(_fx.Redis.Redis);
                 });
@@ -160,6 +163,30 @@ public sealed class ApprovalsTests : IAsyncLifetime
         var response = await DecideAsync(client, requestId, "Approve", idempotencyKey: Guid.NewGuid().ToString());
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Decision_by_an_operator_returns_403()
+    {
+        var (exceptionId, _) = await SeedExceptionAsync();
+        var requestId = await RequestApprovalAsync(exceptionId, requestedBy: "abdul");
+        using var client = OperatorClient("sarah");
+
+        var response = await DecideAsync(client, requestId, "Approve", idempotencyKey: Guid.NewGuid().ToString());
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Approval_endpoints_without_an_identity_return_401()
+    {
+        using var client = _factory.CreateClient();
+
+        var request = await client.PostAsync($"/api/exceptions/{Guid.NewGuid()}/approval-requests", null);
+        var decision = await DecideAsync(client, Guid.NewGuid(), "Approve", idempotencyKey: Guid.NewGuid().ToString());
+
+        Assert.Equal(HttpStatusCode.Unauthorized, request.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, decision.StatusCode);
     }
 
     [Fact]

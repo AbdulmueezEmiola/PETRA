@@ -1,7 +1,6 @@
 extern alias FunctionsAssembly;
 
 using System.Text.Json;
-using Azure.Storage.Blobs;
 using Confluent.Kafka;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
@@ -52,15 +51,10 @@ public sealed class DemoFlowTests : IAsyncLifetime
         _factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
+                builder.UseSetting("ConnectionStrings:Petra", _connectionString);
+                builder.UseSetting("BlobStorage:ConnectionString", AzuriteConnectionString(_fx.Azurite));
                 builder.ConfigureServices(services =>
                 {
-                    services.RemoveAll<DbContextOptions<PetraDbContext>>();
-                    services.AddDbContext<PetraDbContext>(o => o.UseSqlServer(_connectionString));
-
-                    services.RemoveAll<BlobServiceClient>();
-                    services.AddSingleton(new BlobServiceClient(
-                        AzuriteConnectionString(_fx.Azurite)));
-
                     services.RemoveAll<IProducer<string, string>>();
                     services.AddSingleton<IProducer<string, string>>(_ =>
                         new ProducerBuilder<string, string>(new ProducerConfig
