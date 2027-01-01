@@ -29,8 +29,8 @@
 
 - [x] 4.1 Add the pull request what-if stage, running only when `deploy/bicep/platform/` changed. Verify with two throwaway pull requests, one touching the templates and one not.
 - [x] 4.2 Add `WhatIfAzure` after `BuildAndPushImages` on `master`. Verify its log lists the expected resources and that `UpdateGitOps` runs independently.
-- [ ] 4.3 Add `DeployAzure` targeting `petra-azure`, running the four phases and supporting `infraOnly`. Verify a rejected run changes nothing in Azure.
-- [ ] 4.4 Add the `signImages` switch. Verify one run with it on, whose image passes `cosign verify`, and one with it off, which shows the warning.
+- [x] 4.3 Add `DeployAzure` targeting `petra-azure`, running the four phases and supporting `infraOnly`. Verify a rejected run changes nothing in Azure.
+- [x] 4.4 Add the `signImages` switch. Verify one run with it on, whose image passes `cosign verify`, and one with it off, which shows the warning.
 - [x] 4.5 Update `pipelines/README.md` with the new stages, the approval step, the signing switch and known what-if noise. Verify it against the YAML.
 
 ## 5. Teardown
@@ -41,7 +41,7 @@
 ## 6. First deployment
 
 - [x] 6.1 Approve a deployment to the empty group. Verify it completes and its smoke check passes. If capacity is refused, remove any partial Container Apps environment and try the next region.
-- [ ] 6.2 Run the full flow through `web` in a browser. Verify it works from the approved address and is refused from another network.
+- [x] 6.2 Run the full flow through `web` in a browser. Verify it works from the approved address and is refused from another network.
 - [ ] 6.3 Check the access rules: SQL password login refused, `mcp` identity cannot write, an app cannot read another app's secret, and no secrets in app settings or deployment outputs. Verify each result is noted in the runbook.
 - [x] 6.4 Find the upload and approval traces in Application Insights. Verify each is connected, and add the queries used to the runbook.
 - [ ] 6.5 Run the teardown, then deploy again immediately. Verify the group was emptied, the signing vault and pipeline identities remained, and the second deployment passes.

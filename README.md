@@ -354,7 +354,7 @@ Known gaps:
   `DevHeader` is active, so don't expose it to an untrusted network. The
   ingestion API is anonymous. Entra ID is planned.
 - **Azure work still open.** Existing data hasn't been moved from the local
-  cluster, the access restrictions haven't been tested on the real platform, and
+  cluster, the database and secret access rules haven't been tested on the real platform, and
   the data services still have public endpoints, protected by TLS and
   credentials.
 - **No load testing yet.**
