@@ -346,8 +346,14 @@ and grants took 82 seconds. The free SQL offer and the budget were both accepted
 `processing-functions`, `corebanking-mock`) and one for the approval
 (`operations-api`, `processing-functions`, the assistant).
 
+**Browser check:** the owner ran the full flow through the web app from the
+approved address, starting with an upload. From another network, the app was
+refused.
+
+**Rejected run:** a later run was rejected at the approval step. Nothing was
+deployed, the group stayed empty, and the kind update still ran.
+
 **Teardown:** the group ended empty, with a new name suffix set. The signing
 group and both pipeline identities remained.
 
-**Not checked yet:** access from another network, the access rules for SQL and
-Key Vault, a rejected approval, and deploying again straight after a teardown.
+**Not checked yet:** the access rules for SQL and Key Vault, and deploying again straight after a teardown.
