@@ -163,10 +163,19 @@ stages:
               cd agents
               poetry run python -m evals.gate
             displayName: "agent eval-quality gate ($(evalProvider))"
-            condition: eq(variables['DetectAgentsChange.agentsChanged'], 'true')
+            condition: and(eq(variables['DetectAgentsChange.agentsChanged'], 'true'), ne(variables['evalGate'], 'false'))
             env:
               PETRA_MODEL_PROVIDER: $(evalProvider)
               GEMINI_API_KEY: $(GEMINI_API_KEY)
+          # On unless the pipeline variable evalGate is "false", set in the Azure
+          # DevOps UI. Replaces the committed report, which would otherwise be
+          # published below as if this run had produced it.
+          - script: |
+              echo "##vso[task.logissue type=warning]Agent evaluation is switched off (evalGate=false). The agent's quality was NOT checked in this run."
+              mkdir -p agents/evals/results
+              echo '{"note": "no eval report - the gate was switched off (evalGate=false)"}' > agents/evals/results/latest.json
+            displayName: "agent eval-quality gate is OFF"
+            condition: and(succeeded(), eq(variables['evalGate'], 'false'))
           - script: |
               # write_report() in agents/evals/run_eval.py writes next to
               # itself (Path(__file__).parent / "results"), i.e.
