@@ -17,6 +17,13 @@ public sealed class RedisExceptionQueueTests(RedisFixture fx) : IAsyncLifetime
 
     public Task DisposeAsync() => Task.CompletedTask;
 
+    // The container isn't clustered, so it would accept keys that Azure rejects.
+    [Fact]
+    public void Both_keys_share_a_cluster_slot() =>
+        Assert.Equal(
+            fx.Redis.HashSlot(RedisExceptionQueue.OpenKey),
+            fx.Redis.HashSlot(RedisExceptionQueue.DataKey));
+
     [Fact]
     public async Task Enqueue_then_list_returns_entry()
     {

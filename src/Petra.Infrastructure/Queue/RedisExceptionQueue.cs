@@ -5,8 +5,10 @@ namespace Petra.Infrastructure.Queue;
 
 public sealed class RedisExceptionQueue(IConnectionMultiplexer redis) : IExceptionQueue
 {
-    private const string OpenKey = "exceptions:open";      // sorted set: exceptionId -> score
-    private const string DataKey = "exceptions:data";      // hash: exceptionId -> JSON
+    // The braces keep both keys in one slot. Azure Managed Redis is clustered and
+    // rejects a transaction that spans slots; the local Redis isn't and doesn't.
+    public const string OpenKey = "{exceptions}:open";      // sorted set: exceptionId -> score
+    public const string DataKey = "{exceptions}:data";      // hash: exceptionId -> JSON
     private static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,

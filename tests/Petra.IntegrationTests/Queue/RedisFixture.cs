@@ -1,3 +1,4 @@
+using Petra.Infrastructure.Queue;
 using StackExchange.Redis;
 using Testcontainers.Redis;
 using Xunit;
@@ -19,8 +20,8 @@ public sealed class RedisFixture : IAsyncLifetime
     public async Task ClearAsync()
     {
         var db = Redis.GetDatabase();
-        await db.KeyDeleteAsync("exceptions:open");
-        await db.KeyDeleteAsync("exceptions:data");
+        await db.KeyDeleteAsync(RedisExceptionQueue.OpenKey);
+        await db.KeyDeleteAsync(RedisExceptionQueue.DataKey);
     }
 
     public async Task DisposeAsync()
