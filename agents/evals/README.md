@@ -57,6 +57,11 @@ limit partway through (each case makes 2-3 real model calls) -
 `GeminiProvider` retries 429/500/503 with backoff, so the suite still
 completes, just slower when that happens.
 
+If a rate limit outlasts those retries, as it does once the quota is used up,
+the run stops at that case. The gate prints `GATE INCONCLUSIVE` and exits 2: CI
+still stops, but the agent's quality wasn't measured. Run it again once the
+quota resets.
+
 ## Metrics
 
 - **Accuracy** - did the final `action` match the case's expected action(s).

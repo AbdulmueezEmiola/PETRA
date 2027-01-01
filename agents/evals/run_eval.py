@@ -52,6 +52,21 @@ _ANTHROPIC_PRICING_PER_MILLION = {
 }
 
 
+class RateLimitedError(Exception):
+    """The provider refused a call for quota reasons, after its own retries, so
+    the run says nothing about quality. Carries the cases that did finish."""
+
+    def __init__(self, case_id: str, completed: list[EvalResult], total: int) -> None:
+        super().__init__(f"rate limited at {case_id}, after {len(completed)} of {total} cases")
+        self.completed = completed
+        self.total = total
+
+
+def _is_rate_limit(exc: Exception) -> bool:
+    # Google's SDK calls it code, Anthropic's status_code.
+    return 429 in (getattr(exc, "code", None), getattr(exc, "status_code", None))
+
+
 def _load_cases() -> list[EvalCase]:
     raw = json.loads(_CASES_PATH.read_text())
     return [EvalCase.model_validate(c) for c in raw]
@@ -162,6 +177,8 @@ async def _run_case(case: EvalCase) -> EvalResult:
     try:
         paused = await graph.ainvoke({"exception_id": case.exception["exceptionId"]}, config=config)
     except Exception as exc:  # a real failure (e.g. provider gave up after retrying) - record, don't crash the run
+        if _is_rate_limit(exc):
+            raise  # not a wrong answer; run_all stops here
         latency = time.monotonic() - start
         return EvalResult(
             case_id=case.id,
@@ -301,7 +318,14 @@ def _percentile(values: list[float], pct: float) -> float:
 
 async def run_all() -> tuple[list[EvalResult], dict]:
     cases = _load_cases()
-    results = [await _run_case(case) for case in cases]
+    results: list[EvalResult] = []
+    for case in cases:
+        try:
+            results.append(await _run_case(case))
+        except Exception as exc:
+            if _is_rate_limit(exc):
+                raise RateLimitedError(case.id, results, len(cases)) from exc
+            raise
 
     accuracy = sum(r.passed for r in results) / len(results)
     grounded_results = [r for r in results if r.error is None]
@@ -362,6 +386,17 @@ def write_report(results: list[EvalResult], aggregates: dict) -> None:
     report = {
         "aggregates": aggregates,
         "results": [r.model_dump() for r in results],
+    }
+    (_RESULTS_DIR / "latest.json").write_text(json.dumps(report, indent=2))
+
+
+def write_inconclusive_report(error: RateLimitedError) -> None:
+    """Replaces results/latest.json, which is committed: left alone, CI would
+    publish an older run's report as this one's."""
+    _RESULTS_DIR.mkdir(exist_ok=True)
+    report = {
+        "inconclusive": str(error),
+        "results": [r.model_dump() for r in error.completed],
     }
     (_RESULTS_DIR / "latest.json").write_text(json.dumps(report, indent=2))
 
