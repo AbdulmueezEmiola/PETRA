@@ -15,6 +15,9 @@ Depends on `prepare-services-for-azure`. Followed by `add-private-networking`.
 - `docs/runbooks/migration-to-azure.md`: the cutover plan for SQL, Cosmos and archived files, rollback to kind, and a record of what happened when it was run.
 - `docs/adr/0006-container-apps-vs-aks.md`, which replaces the AKS target in the Build Guide and CLAUDE.md.
 - A pipeline switch to turn image signing off if its vault becomes unavailable. It stays on by default.
+- A second switch, `deployAzure`, that skips the Azure stages once the subscription is gone.
+- A third switch, `evalGate`, for getting past an exhausted Gemini quota, and a separate inconclusive result when that quota runs out.
+- The exception queue's Redis keys are renamed so that they work on a clustered Redis.
 
 ## Capabilities
 
@@ -27,12 +30,15 @@ Depends on `prepare-services-for-azure`. Followed by `add-private-networking`.
 
 ### Modified Capabilities
 
-- `ci-pr-validation`: pull requests touching the platform templates also run a what-if preview; the new deployment stages never run for a pull request; a push to `master` now also previews the platform and offers a deployment for approval.
+- `ci-pr-validation`: pull requests touching the platform templates also run a what-if preview; the new deployment stages never run for a pull request; a push to `master` now also previews the platform and offers a deployment for approval, unless the Azure stages are switched off.
+- `ci-eval-gate`: the gate can be switched off with a visible warning, and an exhausted model quota is reported as inconclusive.
 
 ## Impact
 
 - **New**: `deploy/bicep/platform/`, `deploy/bicep/bootstrap/`, `deploy/scripts/`, the runbook and ADR 0006.
 - **Pipeline**: `pipelines/azure-pipelines.yml`, `pipelines/README.md`.
+- **Agent evaluation**: `agents/evals/` and its tests.
+- **Exception queue**: `RedisExceptionQueue.cs` and its tests.
 - **Images**: the migration image also applies database grants. All PETRA packages on `ghcr.io` become public.
 - **Azure DevOps**: two service connections and one environment with an approval, set up by hand.
 - **Unchanged**: the kind and Argo CD path keeps deploying automatically and remains the rollback target.

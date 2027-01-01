@@ -157,7 +157,7 @@ A push to `master` runs these stages in Azure Pipelines:
    `ghcr.io`, and signed with cosign using a key in Azure Key Vault.
 5. **GitOps update:** the new image tags are committed to a separate
    `petra-gitops` repository, which Argo CD syncs to the cluster.
-6. **Azure (not yet run):** a preview of the platform changes, then a deployment
+6. **Azure:** a preview of the platform changes, then a deployment
    that waits for manual approval, migrates the database and ends with a smoke
    check.
 
@@ -332,6 +332,14 @@ Working today:
   cosign signing through an Azure Key Vault key.
 - **Deployment:** the pipeline updates `petra-gitops`, and Argo CD syncs it to a
   local Kubernetes cluster.
+- **Azure:** the whole platform deploys to Azure Container Apps from Bicep, with
+  Event Hubs, Azure SQL, Cosmos DB, Storage, Managed Redis and Key Vault. It was
+  first deployed on 2027-01-01, when the full payment flow passed its smoke
+  check. It is torn down between sessions to save cost, so it is not normally
+  running. The [runbook](docs/runbooks/migration-to-azure.md) covers setup,
+  teardown and the record of that deployment, and
+  [ADR 0006](docs/adr/0006-container-apps-vs-aks.md) explains the choice of
+  Container Apps.
 
 Known gaps:
 
@@ -345,12 +353,10 @@ Known gaps:
   development. The API won't start without one and logs a warning when
   `DevHeader` is active, so don't expose it to an untrusted network. The
   ingestion API is anonymous. Entra ID is planned.
-- **Not deployed to Azure yet.** The Bicep templates and pipeline stages for
-  Azure Container Apps, Event Hubs, Azure SQL, Cosmos DB, Storage, Managed Redis
-  and Key Vault are written and compile, but haven't been run against Azure. The
-  [runbook](docs/runbooks/migration-to-azure.md) covers setup, teardown and data
-  migration, and [ADR 0006](docs/adr/0006-container-apps-vs-aks.md) explains the
-  choice of Container Apps.
+- **Azure work still open.** Existing data hasn't been moved from the local
+  cluster, the access restrictions haven't been tested on the real platform, and
+  the data services still have public endpoints, protected by TLS and
+  credentials.
 - **No load testing yet.**
 
 ## Repository layout
