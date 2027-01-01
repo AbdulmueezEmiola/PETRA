@@ -13,6 +13,10 @@ The teardown SHALL delete every resource in the platform resource group, keeping
 - **WHEN** the teardown finishes
 - **THEN** the platform group is empty, the signing vault and pipeline identities still exist, and the platform vault remains only in its soft-deleted state
 
+#### Scenario: Resources Azure added
+- **WHEN** the group contains resources that Azure created itself, including ones with spaces in their names
+- **THEN** the teardown deletes them too
+
 #### Scenario: Slow deletion
 - **WHEN** some resources take time to delete
 - **THEN** the teardown reports success only once the group is empty and the Container Apps environment is gone

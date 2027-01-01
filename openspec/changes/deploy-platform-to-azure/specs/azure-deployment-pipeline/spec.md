@@ -35,6 +35,10 @@ The credentials available to a pull request build SHALL NOT permit creating, cha
 - **WHEN** a pull request changes the pipeline to attempt a deployment
 - **THEN** the attempt is refused
 
+#### Scenario: Preview identity after setup
+- **WHEN** the role assignments of the preview identity are listed after the service connections have been created
+- **THEN** they are only the read role and the what-if role, with no Contributor role left by Azure DevOps
+
 ### Requirement: Deployment follows a safe order
 The pipeline SHALL migrate the database before starting applications that depend on it.
 
@@ -71,6 +75,17 @@ The pipeline SHALL authenticate to Azure through federated identities.
 #### Scenario: Inspecting pipeline secrets
 - **WHEN** the pipeline's variables and service connections are inspected
 - **THEN** none contains an Azure password or client secret
+
+### Requirement: The pipeline can run without Azure
+The pipeline SHALL provide a switch that turns off every stage that uses the Azure platform, with those stages on by default.
+
+#### Scenario: Default
+- **WHEN** the switch has not been changed
+- **THEN** the preview and deployment stages run as their triggers allow
+
+#### Scenario: Azure switched off
+- **WHEN** the switch is off and a commit is pushed to `master`
+- **THEN** nothing contacts the Azure platform, no approval is requested, and images and the kind deployment are still updated
 
 ### Requirement: Image publishing can continue without signing
 The pipeline SHALL provide a switch that disables image signing, enabled for signing by default.

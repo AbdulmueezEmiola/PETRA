@@ -54,10 +54,13 @@ while true; do
   fi
   echo "$(date +%T) $(grep -c . <<<"$IDS" || true) resources left"
   if [[ -n "$IDS" ]]; then
-    # Unquoted on purpose: one argument per ID. Given together, az retries those
-    # that others still depend on. Any that fail are picked up by the next pass.
-    # shellcheck disable=SC2086
-    az resource delete --ids $IDS --output none || true
+    # One argument per line, because a name can contain spaces: Azure adds an
+    # action group called "Application Insights Smart Detection". Given together,
+    # az retries those that others still depend on. Any that fail are picked up by
+    # the next pass.
+    ID_LIST=()
+    while IFS= read -r id; do ID_LIST+=("$id"); done <<<"$IDS"
+    az resource delete --ids "${ID_LIST[@]}" --output none || true
   fi
   sleep "$POLL_SECONDS"
 done

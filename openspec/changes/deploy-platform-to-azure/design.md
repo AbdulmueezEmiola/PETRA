@@ -35,6 +35,9 @@ From the repository:
 **Container Apps instead of AKS.**
 Eight small containers with no need for Kubernetes APIs do not justify a cluster's node cost and upkeep. kind and Argo CD already demonstrate Kubernetes. ADR 0006 records this and what would change the decision.
 
+**A standard environment, requested explicitly.**
+The template sets `environmentMode: 'WorkloadProfiles'`. With no mode set, the first deployment was given an Express environment, for a reason we did not find. Express rejects the migration and smoke jobs, and lacks the Key Vault references and internal service discovery the apps depend on. The mode of our existing environment was corrected by deleting and recreating it.
+
 **Two resource groups.**
 `rg-petra-deploy` holds the pipeline identities; `rg-petra-platform` holds everything disposable. Deleting a resource group removes role assignments scoped to it, which would lock the pipeline out of the next deployment. So teardown empties the platform group instead of deleting it. Alternative: subscription-wide pipeline rights, rejected as far too broad.
 
@@ -44,6 +47,8 @@ The vault stays soft-deleted for its retention period, so its name cannot be reu
 **Two pipeline identities, both federated.**
 - `id-petra-deploy`: Contributor on the platform group, plus permission to assign only the specific roles the templates need. Its service connection has a branch check allowing only `master`.
 - `id-petra-whatif`: read access plus the what-if action, used for all previews. Pull requests can edit pipeline YAML, so nothing they can reach may change resources. Previews use the validation level that does not need write access, with placeholder values for secrets.
+
+Creating a service connection makes Azure DevOps grant its identity Contributor on the chosen scope. For `id-petra-whatif` that defeats the separation, so setup removes the role and checks that it is gone. It must be checked again whenever the connection is edited.
 
 Fork builds must not receive service connections; the setting is checked during setup.
 
@@ -69,6 +74,9 @@ Apps read vault secrets through Container Apps' Key Vault references, and each i
 **Only `web` is public.**
 It accepts traffic only from an IP address held in a secret pipeline variable. Other HTTP apps have internal ingress; `processing-functions` has none. SQL, Cosmos, Storage, Event Hubs, Redis and Key Vault keep public endpoints until `add-private-networking`, protected by TLS and credentials.
 
+**Redis keys that change together share a slot.**
+Azure Managed Redis is clustered and rejects a transaction whose keys are in different slots. The exception queue updates two keys in one transaction, so both carry the same hash tag: `{exceptions}:open` and `{exceptions}:data`. The local Redis is not clustered and cannot reveal this mistake, so a test compares the two slots.
+
 **The smoke check runs inside the environment.**
 Pipeline agents are outside the IP allowlist. A Container Apps job uploads a freshly generated file with current value dates and a unique reference, waits for the exception, runs triage, requests and approves the decision, and waits for the agent to finalize. It uses the header identities and calls the internal apps directly, so a separate manual check covers `web`.
 
@@ -81,16 +89,23 @@ Event Hubs Standard with one throughput unit and five topics; Cosmos serverless;
 **Signing switch.**
 The signing vault is in the subscription that may be disabled. A `signImages` pipeline variable, on by default, lets image publishing continue without it. Turning it off prints a warning in the run. Moving the key to another subscription remains the better long-term fix.
 
+**Azure switch.**
+`deployAzure`, on by default, skips the three Azure stages when set to `false`, so the pipeline keeps working for kind once the subscription is gone. The service connections must still exist, because Azure Pipelines checks them even for skipped stages.
+
+**Evaluation switch and inconclusive result.**
+The evaluation gate runs on Gemini's free tier, and running out of quota stopped `master` from publishing images. Quota exhaustion now ends the gate as inconclusive: it still blocks, but is not reported as a quality drop. `evalGate`, on by default, skips the gate with a warning when a run has to go ahead anyway. It is for temporary use. Alternative: let inconclusive runs pass, rejected because unchecked changes would then ship unnoticed.
+
 ## Risks / Trade-offs
 
 - [Access ends before the work is finished] → Aim for the full flow by mid-January; capture evidence as each step works; confirm with the school what ends and when; tear down before the cutoff.
 - [Redis or Container Apps capacity is refused at creation] → Region is a parameter. Remove the partly created environment before trying the next region, because only one is allowed.
+- [Azure adds resources the templates do not declare, such as the `Application Insights Smart Detection` action group] → Teardown deletes whatever the group contains, and handles names with spaces.
 - [Header authentication on a public URL] → IP allowlist, synthetic data, short sessions, and plain documentation that it does not verify identity.
 - [Redis loses paused triage runs if it fails] → Accepted for a demo; the run can be started again.
 - [What-if reports noise or cannot evaluate some values] → It informs the approver and does not decide. Known noise is listed in `pipelines/README.md`.
 - [A budget alert does not stop spending] → Teardown after each session is the real control.
 - [Making packages public cannot be undone] → Inspect every image for files that are not in the public repo first.
-- [The Gemini free tier rate-limits, as the eval gate has seen] → The smoke check allows for retries and reports a rate limit separately from a broken deployment.
+- [The Gemini free tier rate-limits, and the gate, smoke check and demo share its quota] → The smoke check allows for retries and reports a rate limit separately from a broken deployment.
 
 ## Migration Plan
 
@@ -103,6 +118,10 @@ The signing vault is in the subscription that may be disabled. A `signImages` pi
 
 ## Open Questions
 
-- Does the subscription offer the free SQL database? The size is a parameter, so either answer works.
-- Does the subscription support budgets? If Azure rejects it, the budget module is switched off and cost is checked by hand.
 - What exactly will the school disable: the credit, the subscription or the account? Templates and evidence are planned for the worst case.
+
+Answered by the first deployment on 2027-01-01, in `francecentral`:
+
+- The subscription offers the free SQL database.
+- It supports budgets.
+- Capacity was available for every resource, including Managed Redis and Container Apps.

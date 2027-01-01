@@ -5,9 +5,9 @@ How to set up, deploy, tear down and migrate to the Azure platform defined in
 command from the repository root, in `bash` or `zsh`, logged in with `az login`
 as the subscription's owner.
 
-> **Status, 2026-12-28:** written, not yet run against Azure. The local parts
-> have been tested. The [record](#5-record-of-the-migration) stays empty until
-> the migration has happened.
+> **Status, 2027-01-01:** setup, deployment and teardown have been run on Azure;
+> see the [deployment record](#6-record-of-deployments). The data migration has
+> not, so its [record](#5-record-of-the-migration) is still empty.
 
 Common settings used below:
 
@@ -53,6 +53,21 @@ identity**. Azure DevOps adds the federated credential to the identity itself.
 
 Leave "Grant access permission to all pipelines" off, and allow the PETRA
 pipeline under each connection's Security page.
+
+Azure DevOps also makes each identity a **Contributor** on the scope you choose.
+Take that away from `id-petra-whatif`, which pull requests can use and which must
+only read:
+
+```bash
+WHATIF=$(az identity show --name id-petra-whatif --resource-group rg-petra-deploy --query principalId --output tsv)
+az role assignment list --resource-group rg-petra-platform \
+  --query "[?principalId=='$WHATIF' && roleDefinitionName=='Contributor'].id" --output tsv |
+  xargs -I{} az role assignment delete --ids {}
+az role assignment list --resource-group rg-petra-platform \
+  --query "[?principalId=='$WHATIF'].roleDefinitionName" --output tsv   # expected: Reader, PETRA deployment what-if
+```
+
+Check again if you ever edit or recreate the connection.
 
 **4. Limit the deploy connection to `master`.** On `petra-azure-deploy`: ⋮ →
 Approvals and checks → Branch control → allowed branches `refs/heads/master`.
@@ -114,6 +129,30 @@ check that sends one payment through the whole flow.
   deployment is fine; start the check again later with
   `az containerapp job start --name smoke --resource-group $RG`.
 
+### Finding a payment's trace
+
+Portal → the Application Insights resource → Logs. Set the time range above the
+query to cover the run. First find the trace's ID:
+
+```kusto
+requests
+| project timestamp, cloud_RoleName, name, operation_Id
+| order by timestamp desc
+```
+
+Then show everything in that trace:
+
+```kusto
+union requests, dependencies
+| where operation_Id == "<the ID>"
+| project timestamp, cloud_RoleName, name, duration
+| order by timestamp asc
+```
+
+An upload and its approval are two separate traces. Transaction search shows the
+same ID as a timeline. In the Log Analytics workspace the names differ:
+`AppRequests`, `AppDependencies`, `OperationId`, `AppRoleName`, `DurationMs`.
+
 ## 3. Teardown and cost
 
 Tear down after every session. The budget only sends email, and can lag by a
@@ -123,6 +162,7 @@ day; it doesn't stop spending.
 deploy/scripts/teardown-azure.sh
 ```
 
+Allow at least 20 minutes: that is how long the Container Apps environment took.
 It lists what it will delete and asks you to type the group's name. It then
 waits until the group is empty and sets a new name suffix, so you can deploy
 again at once. The signing vault and pipeline identities are in other groups.
@@ -135,8 +175,11 @@ az group show --name rg-petra-signing --query name          # expected: still th
 az identity list --resource-group rg-petra-deploy --query '[].name'   # expected: both identities
 ```
 
-Portal → Cost Management → Cost analysis, grouped by resource. For the remaining
-credit: portal → Education → Overview.
+Portal → Subscriptions → your subscription → Cost analysis → the **Resource
+groups** view, then look for `rg-petra-platform`. Opening it from the
+subscription matters: Cost Management on its own can open on the billing account.
+Costs can take a day or more to appear, so check again the next day. For the
+remaining credit: portal → Education → Overview.
 
 ## 4. Moving the data from kind
 
@@ -268,3 +311,43 @@ Then compare `kind_sql -i /tmp/counts.sql` with `/tmp/kind-counts.txt`.
 
 *Not run yet.* Fill in from the real run: date, duration of each step, both sets
 of counts, access checks, trace queries, and any problems with their fixes.
+
+## 6. Record of deployments
+
+### 2027-01-01, `francecentral`
+
+| Attempt | Result |
+|---|---|
+| 1 | Failed creating the infrastructure: the environment came up in Express mode, which doesn't support jobs |
+| 2 | Infrastructure, migrations, grants and apps succeeded. The smoke check failed at step 8 of 8 |
+| 3 | Passed, smoke check 8 of 8 |
+
+Infrastructure took about 8 minutes, most of it Managed Redis. The migrations
+and grants took 82 seconds. The free SQL offer and the budget were both accepted.
+
+**Problems and fixes:**
+
+- **Express environment** (`ExpressEnvironmentResourceNotSupported`). The
+  template now asks for `WorkloadProfiles`. An existing environment has to be
+  deleted and recreated to change mode.
+- **Audit timeline missing its last event.** `processing-functions` kept
+  restarting because clustered Redis refused a transaction across two slots. The
+  two queue keys now share one.
+- **Gemini quota used up.** This stopped images from being published, so the
+  successful runs had the evaluation gate switched off (`evalGate=false`).
+- **Teardown failed on a name with spaces**, an action group that Azure adds
+  itself. Fixed in the script.
+
+- **The preview identity could change Azure.** Azure DevOps had made
+  `id-petra-whatif` a Contributor. The role was removed the same day, and a
+  check showed only its two intended roles left.
+
+**Traces:** one connected trace for the upload (`ingestion-api`,
+`processing-functions`, `corebanking-mock`) and one for the approval
+(`operations-api`, `processing-functions`, the assistant).
+
+**Teardown:** the group ended empty, with a new name suffix set. The signing
+group and both pipeline identities remained.
+
+**Not checked yet:** access from another network, the access rules for SQL and
+Key Vault, a rejected approval, and deploying again straight after a teardown.
