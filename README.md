@@ -157,9 +157,12 @@ A push to `master` runs these stages in Azure Pipelines:
    `ghcr.io`, and signed with cosign using a key in Azure Key Vault.
 5. **GitOps update:** the new image tags are committed to a separate
    `petra-gitops` repository, which Argo CD syncs to the cluster.
+6. **Azure (not yet run):** a preview of the platform changes, then a deployment
+   that waits for manual approval, migrates the database and ends with a smoke
+   check.
 
 Pull requests run the first two stages, with the evaluation gate only when agent
-or pipeline files change. Setup and image verification are covered in
+or pipeline files change, plus an Azure preview when the platform templates do. Setup and image verification are covered in
 [`pipelines/README.md`](pipelines/README.md).
 
 ## How changes are made
@@ -342,9 +345,12 @@ Known gaps:
   development. The API won't start without one and logs a warning when
   `DevHeader` is active, so don't expose it to an untrusted network. The
   ingestion API is anonymous. Entra ID is planned.
-- **Not deployed to Azure.** The only Azure resources defined here are for image
-  signing. The application runs locally, and the infrastructure code for Event
-  Hubs, Azure SQL, Cosmos DB and the rest has not been written.
+- **Not deployed to Azure yet.** The Bicep templates and pipeline stages for
+  Azure Container Apps, Event Hubs, Azure SQL, Cosmos DB, Storage, Managed Redis
+  and Key Vault are written and compile, but haven't been run against Azure. The
+  [runbook](docs/runbooks/migration-to-azure.md) covers setup, teardown and data
+  migration, and [ADR 0006](docs/adr/0006-container-apps-vs-aks.md) explains the
+  choice of Container Apps.
 - **No load testing yet.**
 
 ## Repository layout
@@ -361,8 +367,10 @@ contracts/      payment file XSD, sample files and event schema
 deploy/         Docker Compose file
   docker/       Dockerfiles
   k8s/, argocd/ Kubernetes manifests, agent Helm chart and Argo CD applications
-  bicep/        Azure Key Vault and identity for image signing
+  bicep/        Azure platform, its one-time bootstrap, and the image-signing vault
+  scripts/      smoke check, Azure teardown and data migration
 pipelines/      Azure Pipelines, Jenkinsfile and scripts
 docs/adr/       architecture decision records
+docs/runbooks/  Azure setup, teardown and migration
 openspec/       specifications and change history
 ```
