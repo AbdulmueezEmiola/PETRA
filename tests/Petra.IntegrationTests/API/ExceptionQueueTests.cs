@@ -215,7 +215,7 @@ public sealed class ExceptionQueueTests(OperationsReadFixture fx) : IAsyncLifeti
     private async Task ClearQueueAsync()
     {
         var db = fx.Redis.Redis.GetDatabase();
-        await db.KeyDeleteAsync("exceptions:open");
-        await db.KeyDeleteAsync("exceptions:data");
+        await db.KeyDeleteAsync(RedisExceptionQueue.OpenKey);
+        await db.KeyDeleteAsync(RedisExceptionQueue.DataKey);
     }
 }
