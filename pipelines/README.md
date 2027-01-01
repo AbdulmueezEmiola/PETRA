@@ -209,6 +209,17 @@ vault becomes unavailable, add a pipeline variable `signImages` with the value
 unsigned, and each run shows a warning. Delete the variable to turn signing back
 on. No commit is needed either way.
 
+## Turning the agent evaluation off
+
+Every push to `master` runs the evaluation gate, and so do pull requests that
+touch the agent or the pipeline. To get a deployment through while the model
+provider's quota is used up, add a pipeline variable `evalGate` with the value
+`false` (Pipeline → Edit → Variables). Each run then shows a warning and
+publishes a note instead of a report. The agent's other tests still run.
+
+Meant to be temporary: the gate is what stops a worse agent from being released.
+Delete the variable to turn it back on.
+
 ## Turning the Azure stages off
 
 The Azure stages run by default, and a failed preview fails the run. When the
