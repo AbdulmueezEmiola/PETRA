@@ -21,18 +21,19 @@ Azure dependency, and no dependency on `deploy/compose.yaml` once it's up.
 deploy/
   docker/             Dockerfiles for all 8 images (5 .NET services, the
                        agent, the compliance-reviewer specialist, the
-                       Angular/nginx web image) + nginx.conf
+                       Angular/nginx web image) + nginx.conf.template
   kind-config.yaml     kind's own cluster-bootstrap config (not synced by Argo CD)
   argocd/              the two Argo CD Application manifests (apply once, by hand)
   k8s/
     00-namespace.yaml
+    05-serviceaccount.yaml      registry login for every pod (private images)
     10-config.yaml              non-secret ConfigMap shared by every service
     10-secrets.yaml.example     template for the gitignored 10-secrets.yaml
     20-infra-*.yaml             the 6 infra deployments (sqlserver, kafka,
                                  azurite, redis, cosmos, jaeger)
     30-app-*.yaml                the 5 .NET services + the Angular/nginx web
                                   service + the compliance-reviewer specialist
-    40-job-db-migrate.yaml       EF Core migrations, as an Argo CD PreSync hook
+    40-job-db-migrate.yaml       EF Core migrations, as an Argo CD Sync hook
     charts/petra-assistant/      the agent's Helm chart
 ```
 
@@ -197,10 +198,29 @@ other five app manifests.
 
 ## Notes and gotchas
 
+- **Private images.** The pipeline's `ghcr.io` packages are private, so the
+  cluster needs a login to pull them. Create a **classic** GitHub token with
+  only the `read:packages` scope, then run this once per cluster and paste
+  the token at the prompt:
+
+  ```bash
+  printf 'Token: '; read -rs GHCR_TOKEN; echo
+  kubectl create secret docker-registry ghcr-pull -n petra \
+    --docker-server=ghcr.io --docker-username=<github-user> \
+    --docker-password="$GHCR_TOKEN"
+  unset GHCR_TOKEN
+  ```
+
+  `05-serviceaccount.yaml` gives it to every pod. Pods created before the
+  ServiceAccount had it need deleting so they are recreated with it.
 - **Blob storage connection string.** `Petra.Ingestion.Api` reads
-  `BlobStorage:ConnectionString` from config, falling back to
-  `UseDevelopmentStorage=true` so local `dotnet run` is unaffected — needed
-  because Azurite is a separate pod, not `localhost`, in the cluster.
+  `BlobStorage:ConnectionString` from config, because Azurite is a separate
+  pod, not `localhost`, in the cluster. Without it, the API uses
+  `BlobStorage:ServiceUri` with its managed identity. With neither, it falls
+  back to local Azurite in Development and refuses to start anywhere else.
+- **Cosmos key.** With `Cosmos:Key` set, as here, the services log in with it.
+  With only `Cosmos:Endpoint`, they use their managed identity. The emulator's
+  endpoint and key are defaults in `appsettings.Development.json` only.
 - **Cosmos emulator cert.** `Petra.Operations.Api` and
   `Petra.Processing.Functions` accept a `Cosmos:AllowInvalidCert` flag
   (default `false`, additionally gated on `IsDevelopment()`) that accepts
@@ -215,9 +235,9 @@ other five app manifests.
   cluster. A real Cosmos account is provisioned ahead of time via
   Bicep/Terraform, and the app's identity there typically only has
   data-plane RBAC, so this stays off outside the emulator.
-- **Dev auth.** `Petra.Operations.Api`'s dev-header auth scheme only
-  registers under `IsDevelopment()`. Its Deployment sets
-  `ASPNETCORE_ENVIRONMENT=Development` to match local dev (real auth is
+- **Dev auth.** `Petra.Operations.Api` refuses to start without an
+  `Auth:Mode`. Its Deployment sets `Auth__Mode=DevHeader`, the only mode so
+  far, which trusts the identity headers without verifying them (real auth is
   Entra ID, a later phase).
 - **Cosmos emulator startup flag.** Kubernetes' `command:` replaces the
   image's `ENTRYPOINT` entirely, unlike Compose's `command:` (which only
@@ -233,8 +253,11 @@ other five app manifests.
 - **nginx image.** `deploy/docker/Dockerfile.web` uses
   `nginx/nginx-unprivileged`, not the stock `nginx:alpine` image — the
   stock image's binary has no `CAP_NET_BIND_SERVICE`, so a non-root
-  container can't bind port 80. It listens on 8080 instead (`nginx.conf` and
-  `30-app-web.yaml` agree).
+  container can't bind port 80. It listens on 8080 instead
+  (`nginx.conf.template` and `30-app-web.yaml` agree). The APIs it forwards to
+  come from `INGESTION_API_UPSTREAM`, `OPERATIONS_API_UPSTREAM` and
+  `ASSISTANT_UPSTREAM`; `Dockerfile.web` defaults them to the in-cluster
+  addresses, so the manifest sets none of them.
 - **`corebanking-mock` replicas.** Pinned to `replicas: 1` — its idempotency
   check is an in-memory `ConcurrentDictionary`, which doesn't survive being
   split across replicas.

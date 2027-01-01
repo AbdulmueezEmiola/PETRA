@@ -18,6 +18,10 @@ a hosted Gemini run), so a fixed threshold across all three wouldn't mean
 anything without a separate threshold per provider, which isn't worth
 building for a 15-case suite.
 
+A rate limit that outlasts the provider's own retries stops the run at once and
+exits 2: still a failure, so CI doesn't proceed, but not reported as a quality
+regression (1).
+
 Usage:
     poetry run python -m evals.gate
 """
@@ -27,7 +31,13 @@ from __future__ import annotations
 import asyncio
 import sys
 
-from evals.run_eval import print_report, run_all, write_report
+from evals.run_eval import (
+    RateLimitedError,
+    print_report,
+    run_all,
+    write_inconclusive_report,
+    write_report,
+)
 
 _MIN_THRESHOLDS = {
     "accuracy": 0.80,
@@ -40,7 +50,13 @@ _MAX_THRESHOLDS = {
 
 
 async def main() -> int:
-    results, aggregates = await run_all()
+    try:
+        results, aggregates = await run_all()
+    except RateLimitedError as exc:
+        write_inconclusive_report(exc)
+        print(f"\nGATE INCONCLUSIVE: {exc}.")
+        print("The provider's quota ran out. Quality was not measured; run this again once it resets.")
+        return 2
     print_report(results, aggregates)
     write_report(results, aggregates)
 

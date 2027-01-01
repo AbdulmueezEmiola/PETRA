@@ -30,15 +30,28 @@ def _bootstrap_servers() -> str:
     return os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
 
 
+def _consumer_config() -> dict:
+    config = {
+        "bootstrap.servers": _bootstrap_servers(),
+        "group.id": _GROUP_ID,
+        "auto.offset.reset": "earliest",
+        "enable.auto.commit": True,
+    }
+    # Same values as the .NET services' Kafka:* settings (KafkaClientSettings.cs).
+    # With none set, the connection is plain, as the local broker expects.
+    for prop, variable in {
+        "security.protocol": "KAFKA_SECURITY_PROTOCOL",
+        "sasl.mechanism": "KAFKA_SASL_MECHANISM",
+        "sasl.username": "KAFKA_SASL_USERNAME",
+        "sasl.password": "KAFKA_SASL_PASSWORD",
+    }.items():
+        if value := os.environ.get(variable):
+            config[prop] = value
+    return config
+
+
 def _make_consumer() -> Consumer:
-    return Consumer(
-        {
-            "bootstrap.servers": _bootstrap_servers(),
-            "group.id": _GROUP_ID,
-            "auto.offset.reset": "earliest",
-            "enable.auto.commit": True,
-        }
-    )
+    return Consumer(_consumer_config())
 
 
 async def _has_pending_interrupt(graph, config: dict) -> bool:

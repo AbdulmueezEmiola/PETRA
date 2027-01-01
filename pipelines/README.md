@@ -8,8 +8,9 @@ push to master (AbdulmueezEmiola/PETRA)
         |      Build & test: .NET + agent pytest/evals      v
         |      Jenkins gate: polls GitHub's commit   dotnet test tests/Petra.ContractTests
         |      status API, waits for a result <----  posts pending/success/failure
-        |      Build/scan/push 7 images to ghcr.io    as a commit status on GitHub
+        |      Build/scan/push 8 images to ghcr.io    as a commit status on GitHub
         |      Bump tags in petra-gitops
+        |      Preview Azure changes, then wait for approval to deploy them
         v
   Argo CD (watching petra-gitops) syncs the new image tags into kind
 ```
@@ -26,8 +27,7 @@ pytest smoke tests all run on every PR, whatever it touches, so a PR that
 only changes `.NET` or Angular code still gets real test/security coverage
 before merge.
 
-Two things inside that run stay path-scoped, deliberately, for different
-reasons:
+Some things are scoped more narrowly, deliberately, for different reasons:
 
 - The `AgentTests` job's Gemini-backed eval-gate step runs on a PR only
   when that PR's diff touches `agents/**` or `pipelines/azure-pipelines.yml`
@@ -35,8 +35,10 @@ reasons:
   `git diff` against the PR's target branch, not a pipeline-level trigger
   filter, so it doesn't also decide whether `Security`/`BuildAndTest` run at
   all. A push to `master` always runs the eval gate regardless of path.
-- `JenkinsContractGate`, `BuildAndPushImages`, and `UpdateGitOps` don't run
-  on a pull request at all - only for a push to `master`. `JenkinsContractGate`
+- `PreviewAzure` runs only on a pull request, and only calls Azure when the diff
+  touches `deploy/bicep/platform/`.
+- `JenkinsContractGate`, `BuildAndPushImages`, `UpdateGitOps`, `WhatIfAzure` and
+  `DeployAzure` don't run on a pull request at all - only for a push to `master`. `JenkinsContractGate`
   specifically has to be excluded, not just skipped by its dependents: see
   "What each stage does" below for why.
 
@@ -73,8 +75,8 @@ reasons:
    the `id-image-signing` managed identity that
    `deploy/bicep/image-signing/main.bicep` provisions. That Bicep is deployed
    separately (`az deployment group create`), not by this pipeline - it's
-   deliberately standalone, independent of Sprint 6 Phase C's cutover, which
-   doesn't exist yet (see `openspec/changes/close-ci-eval-gate-gaps/design.md`).
+   deliberately standalone, independent of the Azure platform (see
+   `openspec/changes/close-ci-eval-gate-gaps/design.md`).
    No secret variable is needed here: the service connection authenticates
    via OIDC, and the managed identity already holds the Key Vault Crypto User
    role scoped to just the signing key.
@@ -88,6 +90,14 @@ reasons:
    themselves, public is the simpler and more consistent choice; the
    `imagePullSecret` route is the alternative if you'd rather keep them
    private.
+
+5. **Azure platform**: two more service connections (`petra-azure-whatif` and
+   `petra-azure-deploy`), the `petra-azure` environment with its approval, and
+   the `PETRA_ALLOWED_IP` and `PETRA_BUDGET_EMAIL` secret variables. Follow
+   "First-time setup" in
+   [`docs/runbooks/migration-to-azure.md`](../docs/runbooks/migration-to-azure.md).
+   The connections must exist before these stages reach any branch, or Azure
+   Pipelines rejects every run.
 
 ## Setting up Jenkins
 
@@ -164,6 +174,56 @@ docker run -d --name jenkins \
   `deploy/k8s/README.md`'s "Git source" section for why that's a separate
   repo at all).
 
+- **Preview Azure** (`PreviewAzure` on a pull request, `WhatIfAzure` on
+  `master`) - runs `az deployment group what-if` on the platform templates, with
+  placeholder secrets and an identity that can only read.
+- **Deploy to Azure** (`DeployAzure`) - waits for approval on the `petra-azure`
+  environment, then runs infrastructure, database migrations and grants, apps,
+  and a smoke check (`deploy/scripts/smoke_check.py`) that takes one payment
+  through the whole flow. Each step must pass before the next starts. Rejecting
+  it, or letting it expire, changes nothing in Azure, and `UpdateGitOps` doesn't
+  wait for it. To deploy only the infrastructure, start a run by hand and tick
+  **Azure: deploy infrastructure only**.
+
+## Reading the what-if preview
+
+The preview is there to inform the approver; it doesn't block anything. Expect
+some noise:
+
+- **Secrets and the IP rule show as changed**, because the preview uses
+  placeholders for them.
+- **Values that only exist after deployment**, such as keys, host names and
+  identity IDs, show as unevaluated expressions. Role assignments that depend on
+  them may be listed as unsupported or missing.
+- **Defaults that Azure fills in** can show as deletions or modifications of
+  properties the templates never set.
+
+Look for resources being deleted or created that you didn't expect. Add any
+other noise seen in real runs to this list.
+
+## Turning image signing off
+
+Signing is on by default, and a failed signature fails the run. If the signing
+vault becomes unavailable, add a pipeline variable `signImages` with the value
+`false` (Pipeline → Edit → Variables). Images are then built, scanned and pushed
+unsigned, and each run shows a warning. Delete the variable to turn signing back
+on. No commit is needed either way.
+
+## Turning the Azure stages off
+
+The Azure stages run by default, and a failed preview fails the run. When the
+subscription is no longer available, add a pipeline variable `deployAzure` with
+the value `false` (Pipeline → Edit → Variables). `PreviewAzure`, `WhatIfAzure`
+and `DeployAzure` are then skipped; everything else, including the `kind`
+deployment, still runs. Delete the variable to turn them back on.
+
+- **Set `signImages` to `false` as well:** the signing vault is in the same
+  subscription.
+- **Keep the service connections.** Azure Pipelines checks that they exist before
+  a run starts, even for stages that will be skipped.
+- **It doesn't delete anything in Azure.** Run `deploy/scripts/teardown-azure.sh`
+  first, while you still have access.
+
 ## Verifying a signed image
 
 Every image this pipeline pushes to `ghcr.io` is signed with `cosign`
@@ -239,6 +299,10 @@ python3 -c "import yaml; yaml.safe_load(open('pipelines/azure-pipelines.yml'))"
 # Scripts are syntactically valid
 bash -n pipelines/scripts/wait-for-jenkins-status.sh
 bash -n pipelines/scripts/bump-gitops-tags.sh
+
+# Bicep compiles
+az bicep build --file deploy/bicep/platform/main.bicep --stdout > /dev/null
+az bicep build --file deploy/bicep/bootstrap/main.bicep --stdout > /dev/null
 
 # The contract tests the Jenkins stage runs
 dotnet test tests/Petra.ContractTests

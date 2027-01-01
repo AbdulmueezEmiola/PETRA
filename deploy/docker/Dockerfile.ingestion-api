@@ -20,7 +20,10 @@ RUN dotnet publish src/Petra.Ingestion.Api/Petra.Ingestion.Api.csproj -c Release
 FROM build AS migrate
 RUN dotnet tool install --global dotnet-ef --version 10.0.*
 ENV PATH="${PATH}:/root/.dotnet/tools"
-ENTRYPOINT ["dotnet", "ef", "database", "update", "--project", "src/Petra.Infrastructure/Petra.Infrastructure.csproj", "--startup-project", "src/Petra.Ingestion.Api/Petra.Ingestion.Api.csproj"]
+COPY src/Petra.DbGrants/ src/Petra.DbGrants/
+RUN dotnet publish src/Petra.DbGrants/Petra.DbGrants.csproj -c Release -o /app/db-grants
+COPY deploy/docker/migrate.sh /usr/local/bin/migrate
+ENTRYPOINT ["/usr/local/bin/migrate"]
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app

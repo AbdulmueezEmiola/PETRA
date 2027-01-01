@@ -30,11 +30,10 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
     tenantId: subscription().tenantId
     enableRbacAuthorization: true
     enableSoftDelete: true
-    // Not a free choice: this tenant enforces an Azure Policy baseline requiring purge
-    // protection on every Key Vault (deploying with `false` is denied outright). Operational
-    // consequence worth remembering - deleting this resource group soft-deletes the vault;
-    // it then blocks reuse of the same name (derived deterministically below) for the
-    // soft-delete retention window (default 90 days) until it's auto-purged.
+    // Key Vault itself refuses an explicit `false` here; no tenant policy requiring
+    // purge protection was found. Leaving the property out would have been possible, but
+    // it can't be switched off once on. So a deleted vault keeps its name (derived from
+    // the resource group, above) for the full retention period, 90 days by default.
     enablePurgeProtection: true
   }
 }

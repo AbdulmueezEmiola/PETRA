@@ -1,12 +1,11 @@
 // src/Petra.Infrastructure/Messaging/DlqPublisher.cs
 using System.Text.Json;
 using Confluent.Kafka;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Petra.Infrastructure.Messaging;
 
 public sealed class DlqPublisher(
-    [FromKeyedServices("dlq")] IProducer<string, string> producer,
+    IProducer<string, string> producer,
     string dlqTopic = "payment.dlq")
 {
     private static readonly JsonSerializerOptions Json = new()

@@ -1,0 +1,45 @@
+# Template: when the container starts, the nginx image replaces the three
+# *_UPSTREAM variables and writes the result to /etc/nginx/conf.d/default.conf.
+# Names like $uri and $proxy_host belong to nginx and are left alone
+# (see NGINX_ENVSUBST_FILTER in Dockerfile.web).
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Send the upstream's own name, not the browser's: Azure Container Apps
+    # picks the app by this header. It also refuses HTTP/1.0, and an https
+    # upstream needs its name in the TLS handshake.
+    proxy_set_header Host $proxy_host;
+    proxy_http_version 1.1;
+    proxy_ssl_server_name on;
+
+    # Same routes as web/petra-ui/proxy.conf.json, the local dev proxy.
+    location /api/files {
+        proxy_pass ${INGESTION_API_UPSTREAM};
+    }
+
+    location /api/exceptions {
+        proxy_pass ${OPERATIONS_API_UPSTREAM};
+    }
+
+    location /api/approvals {
+        proxy_pass ${OPERATIONS_API_UPSTREAM};
+    }
+
+    location /triage {
+        proxy_pass ${ASSISTANT_UPSTREAM};
+        # Triage waits on several model calls; the default is 60s.
+        proxy_read_timeout 240s;
+    }
+
+    location /health {
+        return 200 "ok";
+        add_header Content-Type text/plain;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

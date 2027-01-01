@@ -1,6 +1,7 @@
 extern alias OperationsApiAssembly;
 using System.Net;
 using System.Net.Http.Headers;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -33,11 +34,13 @@ public sealed class DevAuthTests : IAsyncLifetime
         _factory = new WebApplicationFactory<OperationsApiAssembly.Program>()
             .WithWebHostBuilder(builder =>
             {
+                // As deployed: not Development, with header identities chosen explicitly.
+                builder.UseEnvironment("Production");
+                builder.UseSetting("Auth:Mode", "DevHeader");
+                builder.UseSetting("Cosmos:Endpoint", "https://unused.example/");
+                builder.UseSetting("ConnectionStrings:Petra", _connectionString);
                 builder.ConfigureServices(services =>
                 {
-                    services.RemoveAll<DbContextOptions<PetraDbContext>>();
-                    services.AddDbContext<PetraDbContext>(o => o.UseSqlServer(_connectionString));
-
                     services.RemoveAll<IConnectionMultiplexer>();
                     services.AddSingleton<IConnectionMultiplexer>(_fx.Redis.Redis);
                 });

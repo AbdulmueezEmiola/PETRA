@@ -17,41 +17,49 @@ public sealed class ApprovalService(PetraDbContext db, TimeProvider clock) : IAp
     public async Task<CreateApprovalRequestResult> CreateRequestAsync(
         Guid exceptionId, string requestedBy, CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Fixed before the transaction so that a retry writes the same rows.
+        var approvalRequestId = Guid.NewGuid();
+        var requestedAt = clock.GetUtcNow();
 
+        return await db.ExecuteInRetryableTransactionAsync(
+            token => CreateRequestCoreAsync(approvalRequestId, requestedAt, exceptionId, requestedBy, token),
+            shouldCommit: r => r.Outcome == ApprovalRequestOutcome.Created,
+            wasCommitted: token => db.ApprovalRequests.AnyAsync(r => r.ApprovalRequestId == approvalRequestId, token),
+            ct);
+    }
+
+    private async Task<CreateApprovalRequestResult> CreateRequestCoreAsync(
+        Guid approvalRequestId, DateTimeOffset requestedAt,
+        Guid exceptionId, string requestedBy, CancellationToken ct)
+    {
         var exception = await db.Exceptions.SingleOrDefaultAsync(e => e.ExceptionId == exceptionId, ct);
         if (exception is null)
         {
-            await tx.RollbackAsync(ct);
             return new(ApprovalRequestOutcome.ExceptionNotFound);
         }
 
         var payment = await db.Payments.SingleOrDefaultAsync(p => p.PaymentId == exception.PaymentId, ct);
         if (payment is null)
         {
-            await tx.RollbackAsync(ct);
             return new(ApprovalRequestOutcome.ExceptionNotFound);
         }
 
         var paymentStatus = Enum.Parse<PaymentStatus>(payment.Status);
         if (!PaymentStateMachine.CanTransition(paymentStatus, PaymentStatus.AwaitingApproval))
         {
-            await tx.RollbackAsync(ct);
             return new(ApprovalRequestOutcome.NotAwaitingTriage,
                 Detail: $"Payment is '{payment.Status}'; an approval request can only be opened while it is 'Exception'.");
         }
 
         if (await db.ApprovalRequests.AnyAsync(r => r.ExceptionId == exceptionId, ct))
         {
-            await tx.RollbackAsync(ct);
             return new(ApprovalRequestOutcome.AlreadyRequested,
                 Detail: "This exception already has an approval request.");
         }
 
-        var requestedAt = clock.GetUtcNow();
         var request = new ApprovalRequestEntity
         {
-            ApprovalRequestId = Guid.NewGuid(),
+            ApprovalRequestId = approvalRequestId,
             ExceptionId = exceptionId,
             PaymentId = exception.PaymentId,
             RequestedBy = requestedBy,
@@ -63,7 +71,6 @@ public sealed class ApprovalService(PetraDbContext db, TimeProvider clock) : IAp
         payment.Status = PaymentStatus.AwaitingApproval.ToString();
 
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
 
         return new(ApprovalRequestOutcome.Created, new ApprovalRequestCreated(
             request.ApprovalRequestId, exceptionId, request.PaymentId, request.Status, requestedBy, requestedAt));
@@ -73,18 +80,43 @@ public sealed class ApprovalService(PetraDbContext db, TimeProvider clock) : IAp
         Guid approvalRequestId, string decision, string? reason,
         string decidedBy, string idempotencyKey, CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Fixed before the transaction so that a retry writes the same rows.
+        // A fresh correlation id: this decision is a new originating request, not a
+        // continuation of whatever upload batch first produced the exception. PaymentId
+        // (already on the envelope) is what actually stitches one payment's full timeline
+        // together across event types - see ExceptionTimelineService.
+        var correlationId = Guid.NewGuid();
+        var decidedAt = clock.GetUtcNow();
 
+        try
+        {
+            return await db.ExecuteInRetryableTransactionAsync(
+                token => DecideCoreAsync(
+                    approvalRequestId, decision, reason, decidedBy, idempotencyKey, correlationId, decidedAt, token),
+                shouldCommit: r => r.Outcome == ApprovalDecisionOutcome.Decided,
+                wasCommitted: token => db.ApprovalRequests.AnyAsync(
+                    r => r.ApprovalRequestId == approvalRequestId && r.IdempotencyKey == idempotencyKey, token),
+                ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return new(ApprovalDecisionOutcome.ConcurrentConflict);
+        }
+    }
+
+    private async Task<DecideApprovalResult> DecideCoreAsync(
+        Guid approvalRequestId, string decision, string? reason,
+        string decidedBy, string idempotencyKey,
+        Guid correlationId, DateTimeOffset decidedAt, CancellationToken ct)
+    {
         var request = await db.ApprovalRequests.SingleOrDefaultAsync(r => r.ApprovalRequestId == approvalRequestId, ct);
         if (request is null)
         {
-            await tx.RollbackAsync(ct);
             return new(ApprovalDecisionOutcome.NotFound);
         }
 
         if (request.Status != "Pending")
         {
-            await tx.RollbackAsync(ct);
             return request.IdempotencyKey == idempotencyKey
                 ? new(ApprovalDecisionOutcome.Replayed, ToDecided(request))
                 : new(ApprovalDecisionOutcome.AlreadyDecided,
@@ -93,7 +125,6 @@ public sealed class ApprovalService(PetraDbContext db, TimeProvider clock) : IAp
 
         if (string.Equals(decidedBy, request.RequestedBy, StringComparison.Ordinal))
         {
-            await tx.RollbackAsync(ct);
             return new(ApprovalDecisionOutcome.SelfApproval);
         }
 
@@ -101,11 +132,9 @@ public sealed class ApprovalService(PetraDbContext db, TimeProvider clock) : IAp
         var payment = await db.Payments.SingleOrDefaultAsync(p => p.PaymentId == request.PaymentId, ct);
         if (exception is null || payment is null)
         {
-            await tx.RollbackAsync(ct);
             return new(ApprovalDecisionOutcome.NotFound);
         }
 
-        var decidedAt = clock.GetUtcNow();
         var newStatus = decision == "Approve" ? "Approved" : "Rejected";
         var newPaymentStatus = decision == "Approve" ? PaymentStatus.Released : PaymentStatus.Rejected;
 
@@ -118,17 +147,13 @@ public sealed class ApprovalService(PetraDbContext db, TimeProvider clock) : IAp
         payment.Status = newPaymentStatus.ToString();
         exception.Status = "Resolved";
 
-        // A fresh id: this decision is a new originating request, not a continuation
-        // of whatever upload batch first produced the exception. PaymentId (already
-        // on the envelope) is what actually stitches one payment's full timeline
-        // together across event types - see ExceptionTimelineService.
         var eventId = EventIdDeriver.Derive(exception.ExceptionId, EventTypes.ExceptionResolved);
         var envelope = new EventEnvelope<ExceptionResolved>(
             EventId: eventId,
             Type: EventTypes.ExceptionResolved,
             Version: 1,
             OccurredAt: decidedAt,
-            CorrelationId: Guid.NewGuid(),
+            CorrelationId: correlationId,
             PaymentId: payment.PaymentId,
             Data: new ExceptionResolved(exception.ExceptionId, newStatus, decidedBy, reason));
 
@@ -143,16 +168,7 @@ public sealed class ApprovalService(PetraDbContext db, TimeProvider clock) : IAp
             PublishedAt = null,
         });
 
-        try
-        {
-            await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            await tx.RollbackAsync(ct);
-            return new(ApprovalDecisionOutcome.ConcurrentConflict);
-        }
+        await db.SaveChangesAsync(ct);
 
         return new(ApprovalDecisionOutcome.Decided, ToDecided(request));
     }

@@ -1,14 +1,13 @@
 
-using Azure.Monitor.OpenTelemetry.Exporter;
 using Confluent.Kafka;
 using Microsoft.Azure.Cosmos;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Petra.Contracts.Events;
 using Petra.Domain.Exceptions;
 using Petra.Domain.Exceptions.Rules;
+using Petra.Infrastructure;
 using Petra.Infrastructure.Audit;
 using Petra.Infrastructure.CoreBanking;
 using Petra.Infrastructure.Messaging;
@@ -20,6 +19,8 @@ using Petra.Processing.Functions.Handlers;
 using Petra.Processing.Functions.Retry;
 using StackExchange.Redis;
 
+ProcessExit.OnUnhandledException();
+
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
     Args = args,
@@ -28,16 +29,7 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 
 builder.Services.AddPetraTelemetry(builder.Configuration, "petra-processing-functions");
 
-if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("APPLICATIONINSIGHTS_CONNECTION_STRING")))
-{
-    builder.Services.AddOpenTelemetry()
-        .UseAzureMonitorExporter();
-}
-
-
-var connStr = builder.Configuration["ConnectionStrings:Petra"]
-    ?? throw new InvalidOperationException("ConnectionStrings:Petra is not configured.");
-builder.Services.AddDbContext<PetraDbContext>(o => o.UseSqlServer(connStr));
+builder.Services.AddPetraDbContext(builder.Configuration);
 builder.Services.AddScoped<Inbox>();
 builder.Services.AddScoped<IEventHandler<PaymentReceived>, PaymentReceivedHandler>();
 
@@ -54,33 +46,7 @@ builder.Services.AddScoped<DlqReplayer>();
 
 builder.Services.AddSingleton(TimeProvider.System);
 
-builder.Services.AddSingleton(_ =>
-{
-    var endpoint = builder.Configuration["Cosmos:Endpoint"];
-    var key = builder.Configuration["Cosmos:Key"];
-    var modeString = builder.Configuration["Cosmos:ConnectionMode"] ?? "Gateway";
-
-    var mode = Enum.Parse<ConnectionMode>(modeString, ignoreCase: true);
-
-    var clientOptions = new CosmosClientOptions
-    {
-        ConnectionMode = mode
-    };
-
-    // Same emulator-only cert bypass as Petra.Operations.Api - never applies
-    // to a real Cosmos account, which has a CA-signed cert. Gated on
-    // IsDevelopment() too: this is a generic host, so that reads DOTNET_ENVIRONMENT,
-    // not ASPNETCORE_ENVIRONMENT - see the matching env var on this Deployment.
-    if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("Cosmos:AllowInvalidCert"))
-    {
-        clientOptions.HttpClientFactory = () => new HttpClient(new HttpClientHandler
-        {
-            ServerCertificateCustomValidationCallback = (_, _, _, _) => true,
-        });
-    }
-
-    return new CosmosClient(endpoint, key, clientOptions);
-});
+builder.Services.AddSingleton(CosmosClientFactory.Create(builder.Configuration, builder.Environment));
 
 builder.Services.AddSingleton(sp =>
 {
@@ -97,26 +63,17 @@ builder.Services.AddSingleton(sp =>
 builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
     ConnectionMultiplexer.Connect(builder.Configuration["Redis:ConnectionString"] ?? ""));
 builder.Services.AddKeyedSingleton("rules", (_, _) =>
-    BuildConsumer("petra-rules", builder.Configuration["Kafka:BootstrapServers"] ?? ""));
+    new ConsumerBuilder<string, string>(KafkaClientSettings.CreateConsumerConfig(builder.Configuration, "petra-rules")).Build());
 
 builder.Services.AddKeyedSingleton("audit", (_, _) =>
-    BuildConsumer("petra-audit", builder.Configuration["Kafka:BootstrapServers"] ?? ""));
+    new ConsumerBuilder<string, string>(KafkaClientSettings.CreateConsumerConfig(builder.Configuration, "petra-audit")).Build());
 
 builder.Services.AddKeyedSingleton<IConsumer<string, string>>("queue", (_, _) =>
-    BuildConsumer("petra-queue", builder.Configuration["Kafka:BootstrapServers"] ?? ""));
+    new ConsumerBuilder<string, string>(KafkaClientSettings.CreateConsumerConfig(builder.Configuration, "petra-queue")).Build());
 builder.Services.AddKeyedSingleton<IConsumer<string, string>>("corebanking", (_, _) =>
-    BuildConsumer("petra-corebanking", builder.Configuration["Kafka:BootstrapServers"] ?? ""));
-builder.Services.AddKeyedSingleton("dlq", (_, _) =>
-    new ProducerBuilder<string, string>(new ProducerConfig
-    {
-        BootstrapServers = builder.Configuration["Kafka:BootstrapServers"] ?? "",
-    }).Build());
-
-builder.Services.AddKeyedSingleton("rules", (_, _) =>
-    new ProducerBuilder<string, string>(new ProducerConfig
-    {
-        BootstrapServers = builder.Configuration["Kafka:BootstrapServers"] ?? "",
-    }).Build());
+    new ConsumerBuilder<string, string>(KafkaClientSettings.CreateConsumerConfig(builder.Configuration, "petra-corebanking")).Build());
+builder.Services.AddSingleton(_ =>
+    new ProducerBuilder<string, string>(KafkaClientSettings.CreateProducerConfig(builder.Configuration)).Build());
 
 builder.Services.AddSingleton<IAuditStore, CosmosAuditStore>();
 builder.Services.AddSingleton<AuditProjector>();
@@ -134,12 +91,3 @@ builder.Services.AddHttpClient<ICoreBankingClient, SoapCoreBankingClient>(client
     client.BaseAddress = new Uri(builder.Configuration["CoreBanking:BaseUrl"] ?? "");
 });
 builder.Build().Run();
-
-static IConsumer<string, string> BuildConsumer(string groupId, string bootstrapServers) =>
-    new ConsumerBuilder<string, string>(new ConsumerConfig
-    {
-        BootstrapServers = bootstrapServers,
-        GroupId = groupId,
-        AutoOffsetReset = AutoOffsetReset.Earliest,
-        EnableAutoCommit = false,
-    }).Build();

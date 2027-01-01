@@ -15,10 +15,16 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from fastapi import FastAPI, HTTPException  # noqa: E402
+from google.genai import errors as genai_errors  # noqa: E402
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor  # noqa: E402
 
-from petra_assistant.api.kafka_resume import start_resume_consumer, stop_resume_consumer  # noqa: E402
-from petra_assistant.checkpoint.redis_checkpointer import redis_checkpointer  # noqa: E402
+from petra_assistant.api.kafka_resume import (
+    start_resume_consumer,
+    stop_resume_consumer,
+)  # noqa: E402
+from petra_assistant.checkpoint.redis_checkpointer import (
+    redis_checkpointer,
+)  # noqa: E402
 from petra_assistant.graph import build_supervisor_graph  # noqa: E402
 from petra_assistant.telemetry.otel import setup_telemetry  # noqa: E402
 
@@ -71,9 +77,14 @@ def _summarize_invoke_result(result: dict) -> dict:
 
 @app.post("/triage/{exception_id}")
 async def start_triage(exception_id: str):
-    result = await app.state.graph.ainvoke(
-        {"exception_id": exception_id}, config=_thread_config(exception_id)
-    )
+    try:
+        result = await app.state.graph.ainvoke(
+            {"exception_id": exception_id}, config=_thread_config(exception_id)
+        )
+    except genai_errors.APIError as exc:
+        if exc.code == 429:
+            raise HTTPException(status_code=503, detail="model_rate_limited") from exc
+        raise HTTPException(status_code=502, detail="model_provider_error") from exc
     return _summarize_invoke_result(result)
 
 

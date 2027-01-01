@@ -1,6 +1,9 @@
 using System.Collections.Concurrent;
 using System.Xml.Linq;
+using Petra.Infrastructure;
 using Petra.Infrastructure.Telemetry;
+
+ProcessExit.OnUnhandledException();
 
 var builder = WebApplication.CreateBuilder(args);
 

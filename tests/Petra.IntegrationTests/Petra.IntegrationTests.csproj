@@ -27,6 +27,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Petra.DbGrants\Petra.DbGrants.csproj" />
     <ProjectReference Include="..\..\src\Petra.Infrastructure\Petra.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Petra.Contracts\Petra.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Petra.Ingestion.Api\Petra.Ingestion.Api.csproj" />
