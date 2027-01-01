@@ -6,10 +6,13 @@ resource workspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' existin
   name: workspaceName
 }
 
-resource environment 'Microsoft.App/managedEnvironments@2025-01-01' = {
+resource environment 'Microsoft.App/managedEnvironments@2026-07-01' = {
   name: 'cae-petra-public'
   location: location
   properties: {
+    // Left out, Azure can create an Express environment, which can't run the
+    // migration and smoke jobs. API versions before 2026-07-01 don't show the mode.
+    environmentMode: 'WorkloadProfiles'
     appLogsConfiguration: {
       destination: 'log-analytics'
       logAnalyticsConfiguration: {
